@@ -1,0 +1,675 @@
+let appState = null;
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || "Request failed");
+  }
+  return res.json();
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function badgeClassForStatus(status) {
+  if (["satisfied", "balanced", "ok"].includes(status)) return "badge-success";
+  if (["tradeoff", "watch", "information_action"].includes(status)) return "badge-warn";
+  if (["infeasible", "imbalanced", "error"].includes(status)) return "badge-err";
+  return "badge-info";
+}
+
+function setupTabs() {
+  document.querySelectorAll(".tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    });
+  });
+}
+
+function renderTopStatus() {
+  if (!appState) return;
+  const llm = appState.llm_status;
+  const llmPill = document.getElementById("pill-llm");
+  const llmText = document.getElementById("pill-llm-text");
+  llmText.textContent = llm.live_llm_enabled ? `${llm.active_provider}` : "Structured AI";
+  llmPill.classList.toggle("live", Boolean(llm.live_llm_enabled));
+
+  const settingsPill = document.getElementById("settings-llm-pill");
+  settingsPill.textContent = llm.active_provider;
+  settingsPill.className = `badge ${llm.live_llm_enabled ? "badge-success" : "badge-info"}`;
+}
+
+function renderUserControls() {
+  const select = document.getElementById("chat-user-select");
+  const current = select.value || "u0";
+  select.innerHTML = Object.keys(appState.users)
+    .map((uid) => {
+      const u = appState.users[uid];
+      return `<option value="${uid}">${uid} · ${u.declared_category} (Budget ${u.budget}, ${u.region})</option>`;
+    })
+    .join("");
+  select.value = appState.users[current] ? current : "u0";
+
+  document.getElementById("ctrl-declared").innerHTML = appState.categories
+    .map((c) => `<option value="${c}">${c}</option>`)
+    .join("");
+
+  document.getElementById("ctrl-allow-cats").innerHTML = appState.categories
+    .map(
+      (c) =>
+        `<label class="chip-check"><input type="checkbox" value="${c}" class="allow-cat-cb" /> ${c}</label>`
+    )
+    .join("");
+
+  syncActiveUserSidebar();
+}
+
+function syncActiveUserSidebar() {
+  const uid = document.getElementById("chat-user-select").value;
+  const user = appState.users[uid];
+  if (!user) return;
+
+  document.getElementById("ctrl-budget").value = user.budget;
+  document.getElementById("ctrl-region").value = user.region;
+  document.getElementById("ctrl-declared").value = user.declared_category;
+  document.querySelectorAll(".allow-cat-cb").forEach((cb) => {
+    cb.checked = user.allowed_categories.includes(cb.value);
+  });
+
+  document.getElementById("user-persona-box").innerHTML = `
+    <div><strong>${escapeHtml(user.persona.decision_style.replace(/_/g, " "))}</strong></div>
+    <div class="persona-stats">
+      <span>Budget: <strong>${user.budget}</strong></span>
+      <span>Region: <strong>${escapeHtml(user.region)}</strong></span>
+      <span>Sat: <strong>${(user.satisfaction * 100).toFixed(0)}%</strong></span>
+    </div>
+  `;
+
+  document.getElementById("user-beliefs-bars").innerHTML = appState.categories
+    .map((cat) => {
+      const b = user.beliefs[cat];
+      const pct = Math.round(b.mean * 100);
+      return `
+        <div class="bar-row">
+          <div class="bar-label">
+            <span>${escapeHtml(cat)}</span>
+            <span>${pct}%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderChatResult(data) {
+  const dec = data.decision;
+  const exp = data.explanation;
+
+  const clarHtml = exp.clarification_question
+    ? `<div class="clarification-box"><strong>Clarification:</strong> ${escapeHtml(exp.clarification_question)}</div>`
+    : "";
+
+  const area = document.getElementById("chat-response-area");
+  area.style.display = "block";
+  area.innerHTML = `
+    <div class="card-top" style="margin-bottom:8px">
+      <h2>${escapeHtml(exp.headline)}</h2>
+      <span class="badge ${badgeClassForStatus(dec.status)}">${escapeHtml(dec.strategy)}</span>
+    </div>
+    <p class="muted">${escapeHtml(exp.overall_reasoning)}</p>
+    ${clarHtml}
+  `;
+
+  const cardsWrap = document.getElementById("slate-cards");
+  if (!dec.items.length) {
+    cardsWrap.innerHTML = "";
+  } else {
+    const itemsById = Object.fromEntries(appState.items.map((i) => [i.id, i]));
+    cardsWrap.innerHTML = dec.items
+      .map((iid) => {
+        const item = itemsById[iid];
+        const pred = dec.predictions[iid] || {};
+        const itemExp = exp.item_explanations[iid] || "";
+        const promoTag = item.promo_label
+          ? `<span class="badge badge-warn">${escapeHtml(item.promo_label)}</span>`
+          : "";
+        return `
+          <article class="item-card">
+            <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(item.merchant)}</div>
+            <div class="item-head">
+              <div class="item-title">${escapeHtml(item.name)}</div>
+              <div class="item-price">${item.price.toFixed(2)}</div>
+            </div>
+            <div class="item-sub">
+              <span>${((pred.purchase_probability || 0) * 100).toFixed(0)}% match</span>·
+              <span>${item.stock} in stock</span>
+              ${promoTag}
+            </div>
+            <p class="item-explain">${escapeHtml(itemExp)}</p>
+
+            <div class="fb-bar">
+              <button class="btn btn-sm btn-primary" onclick="sendFeedback('${iid}','purchase')">Buy</button>
+              <button class="btn btn-sm btn-secondary" onclick="sendFeedback('${iid}','like')">Like</button>
+              <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','reject')">Reject</button>
+              <details class="fb-more">
+                <summary>⋯</summary>
+                <div class="fb-more-menu">
+                  <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','click')">Click</button>
+                  <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','purchase',true)">Gift</button>
+                  <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','review',false,0.15)">Low Review</button>
+                </div>
+              </details>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  const slate = dec.slate || {};
+  const plan = dec.plan || {};
+  const rej = Object.entries(slate.rejected || {})
+    .map(([k, v]) => `${escapeHtml(k)}: ${v}`)
+    .join(", ") || "none";
+  const pathList = Object.entries(dec.paths || {})
+    .map(([id, p]) => `${escapeHtml(id)}: ${escapeHtml(p.join(" → "))}`)
+    .join("<br/>");
+
+  const drawer = document.getElementById("inspector-drawer");
+  drawer.style.display = "block";
+  document.getElementById("inspector-content").innerHTML = `
+    <div>
+      <h3 class="section-title">Search &amp; CSP</h3>
+      <dl class="kv-list">
+        <dt>Status</dt><dd>${escapeHtml(dec.status)}</dd>
+        <dt>Pool / Checked</dt><dd>${slate.pool_size ?? 0} / ${slate.explored ?? 0}</dd>
+        <dt>Filtered</dt><dd>${rej}</dd>
+        <dt>Paths</dt><dd>${pathList || "—"}</dd>
+      </dl>
+    </div>
+    <div>
+      <h3 class="section-title">A* Plan &amp; Q-Policy</h3>
+      <dl class="kv-list">
+        <dt>Intent</dt><dd>${escapeHtml(dec.intent)}</dd>
+        <dt>Sequence</dt><dd>${escapeHtml((plan.actions || []).join(" → ") || dec.intent)}</dd>
+        <dt>State</dt><dd><code>${escapeHtml(dec.state)}</code></dd>
+        <dt>Strategy</dt><dd>${escapeHtml(dec.strategy)}</dd>
+      </dl>
+    </div>
+    <div>
+      <h3 class="section-title">Agent Coordination</h3>
+      <ul style="margin:0;padding-left:16px;color:var(--text-secondary)">
+        ${(data.coordination_log || []).map((l) => `<li>${escapeHtml(l)}</li>`).join("")}
+      </ul>
+    </div>
+  `;
+}
+
+async function sendFeedback(itemId, kind, gift = false, rating = null) {
+  const uid = document.getElementById("chat-user-select").value;
+  try {
+    const res = await api("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({ user_id: uid, item_id: itemId, kind, gift, rating }),
+    });
+    appState = res.state;
+    renderTopStatus();
+    syncActiveUserSidebar();
+    renderCatalogTable();
+    renderFairnessAudit();
+    const note = res.merchant_report.actions.length ? ` · ${res.merchant_report.summary}` : "";
+    document.getElementById("chat-response-area").insertAdjacentHTML(
+      "beforeend",
+      `<p class="muted" style="margin-top:8px">Feedback saved: <strong>${kind}</strong> on <code>${itemId}</code> (satisfaction ${(res.user_satisfaction * 100).toFixed(0)}%${escapeHtml(note)}).</p>`
+    );
+  } catch (err) {
+    alert(err.message);
+  }
+}
+window.sendFeedback = sendFeedback;
+
+function renderArena(data) {
+  const m = data.metrics || {};
+  document.getElementById("arena-round-badge").textContent = `Round ${data.round}`;
+  const kpis = [
+    ["Reward / Turn", (m.reward_per_decision ?? 0).toFixed(3)],
+    ["Click Rate", `${((m.click_rate ?? 0) * 100).toFixed(1)}%`],
+    ["Purchase Rate", `${((m.purchase_rate ?? 0) * 100).toFixed(1)}%`],
+    ["Satisfaction", `${((m.satisfaction ?? 0) * 100).toFixed(1)}%`],
+    ["Retention", `${((m.retention ?? 0) * 100).toFixed(1)}%`],
+    ["Merchant Jain", (m.merchant_jain ?? 1).toFixed(3)],
+    ["Replans", m.replans ?? 0],
+    ["Violations", m.hard_violations ?? 0],
+  ];
+  document.getElementById("arena-kpis").innerHTML = kpis
+    .map(([l, v]) => `<div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-value">${v}</div></div>`)
+    .join("");
+
+  renderTrajectoryChart(data.round_metrics || []);
+  renderMerchantBars(m.merchant_exposures || {});
+
+  const logs = (data.logs || []).slice().reverse();
+  const eventsByRound = {};
+  (data.events || []).forEach((e) => {
+    eventsByRound[e.round] = eventsByRound[e.round] || [];
+    eventsByRound[e.round].push(e);
+  });
+
+  document.getElementById("arena-log").innerHTML = logs.length
+    ? logs
+        .map((entry) => {
+          const evts = (eventsByRound[entry.round] || [])
+            .map((e) => `<span class="badge badge-warn">${escapeHtml(e.kind)}</span>`)
+            .join(" ");
+          return `
+            <div class="log-entry ${entry.fairness_status !== "balanced" ? "warn" : ""}">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                <strong>Round ${entry.round}</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">${evts} <span class="badge ${badgeClassForStatus(entry.fairness_status)}">${entry.fairness_status} · Jain ${entry.merchant_jain.toFixed(2)}</span></div>
+              </div>
+              <div class="muted">${escapeHtml(entry.merchant_summary)}</div>
+            </div>
+          `;
+        })
+        .join("")
+    : `<p class="muted">Arena reset. Step or run rounds to inspect multi-agent trajectories.</p>`;
+}
+
+function renderTrajectoryChart(points) {
+  const box = document.getElementById("arena-line-chart");
+  if (!points.length) {
+    box.innerHTML = `<p class="muted">No simulation rounds yet.</p>`;
+    return;
+  }
+  const w = 520, h = 225, padL = 42, padR = 16, padT = 30, padB = 28;
+  const maxX = Math.max(1, points.length - 1);
+  const pathFor = (key) =>
+    points
+      .map((p, i) => {
+        const x = padL + (i / maxX) * (w - padL - padR);
+        const y = h - padB - Math.max(0, Math.min(1, p[key])) * (h - padT - padB);
+        return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+  const midY = padT + (h - padT - padB) / 2;
+  const lastRound = points[points.length - 1].round;
+  box.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" width="100%" height="225">
+      <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="#f3f4f6" />
+      <line x1="${padL}" y1="${midY}" x2="${w - padR}" y2="${midY}" stroke="#f3f4f6" />
+      <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#d1d5db" />
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#d1d5db" />
+      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" fill="#6b7280" font-size="10">100%</text>
+      <text x="${padL - 6}" y="${midY + 4}" text-anchor="end" fill="#6b7280" font-size="10">50%</text>
+      <text x="${padL - 6}" y="${h - padB + 3}" text-anchor="end" fill="#6b7280" font-size="10">0%</text>
+      <text x="${padL}" y="${h - 8}" fill="#6b7280" font-size="10">Round 0</text>
+      <text x="${w - padR}" y="${h - 8}" text-anchor="end" fill="#6b7280" font-size="10">Round ${lastRound}</text>
+      <path d="${pathFor("satisfaction")}" fill="none" stroke="#059669" stroke-width="2.4" />
+      <path d="${pathFor("retention")}" fill="none" stroke="#4f46e5" stroke-width="2" stroke-dasharray="5 3" />
+      <path d="${pathFor("merchant_jain")}" fill="none" stroke="#d97706" stroke-width="2" />
+      <text x="${padL}" y="16" fill="#059669" font-size="11" font-weight="600">● Satisfaction</text>
+      <text x="${padL + 100}" y="16" fill="#4f46e5" font-size="11" font-weight="600">-- Retention</text>
+      <text x="${padL + 195}" y="16" fill="#d97706" font-size="11" font-weight="600">● Merchant Jain</text>
+    </svg>
+  `;
+}
+
+function renderMerchantBars(exposures) {
+  const box = document.getElementById("arena-merchant-chart");
+  const entries = Object.entries(exposures);
+  if (!entries.length) {
+    box.innerHTML = `<p class="muted">No merchant exposure data yet.</p>`;
+    return;
+  }
+  const maxVal = Math.max(1, ...entries.map(([, v]) => v));
+  const w = 520, h = 215, pad = 34;
+  const barW = (w - pad * 2) / entries.length;
+  const bars = entries
+    .map(([mid, val], idx) => {
+      const barH = (val / maxVal) * (h - pad * 2);
+      const x = pad + idx * barW + 10;
+      const y = h - pad - barH;
+      const bw = Math.max(18, barW - 20);
+      return `
+        <rect x="${x}" y="${y}" width="${bw}" height="${barH}" rx="6" fill="#4f46e5" />
+        <text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" fill="#111827" font-size="11" font-weight="600">${val}</text>
+        <text x="${x + bw / 2}" y="${h - 12}" text-anchor="middle" fill="#6b7280" font-size="11">${mid}</text>
+      `;
+    })
+    .join("");
+  box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="215">${bars}</svg>`;
+}
+
+function renderEvaluationPanel() {
+  const ev = appState.evaluation;
+  const chartBox = document.getElementById("eval-chart");
+  const tableWrap = document.getElementById("eval-table-wrap");
+  if (!ev || !ev.aggregate) {
+    chartBox.innerHTML = `<p class="muted">No evaluation loaded yet.</p>`;
+    tableWrap.innerHTML = "";
+    return;
+  }
+  const variants = Object.keys(ev.aggregate);
+  const maxR = Math.max(0.85, ...variants.map((v) => ev.aggregate[v].reward_per_decision.mean));
+  const w = 740, h = 215, pad = 36;
+  const bw = (w - pad * 2) / variants.length;
+  chartBox.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" width="100%" height="215">
+      ${variants
+        .map((v, i) => {
+          const val = ev.aggregate[v].reward_per_decision.mean;
+          const bh = (val / maxR) * (h - pad * 2);
+          const x = pad + i * bw + 14;
+          const barW = bw - 28;
+          const y = h - pad - bh;
+          const fill = v === "learned" ? "#059669" : "#6366f1";
+          return `
+            <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="6" fill="${fill}" />
+            <text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" fill="#111827" font-size="11" font-weight="600">${val.toFixed(4)}</text>
+            <text x="${x + barW / 2}" y="${h - 12}" text-anchor="middle" fill="#4b5563" font-size="11">${v}</text>
+          `;
+        })
+        .join("")}
+    </svg>
+  `;
+  const cols = ["reward_per_decision", "click_rate", "purchase_rate", "satisfaction", "retention", "slate_diversity", "merchant_jain", "item_hhi", "replans", "hard_violations"];
+  tableWrap.innerHTML = `
+    <table>
+      <thead><tr><th>Policy</th>${cols.map((c) => `<th>${c.replace(/_/g, " ")}</th>`).join("")}</tr></thead>
+      <tbody>
+        ${variants
+          .map(
+            (v) =>
+              `<tr class="${v === "learned" ? "highlight-row" : ""}"><td><strong>${escapeHtml(v)}</strong></td>${cols
+                .map((c) => `<td>${ev.aggregate[v][c].mean.toFixed(c === "replans" || c === "hard_violations" ? 1 : 4)}</td>`)
+                .join("")}</tr>`
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderCatalogFilters() {
+  document.getElementById("cat-filter-category").innerHTML =
+    `<option value="">All Categories</option>` + appState.categories.map((c) => `<option value="${c}">${c}</option>`).join("");
+  document.getElementById("cat-filter-merchant").innerHTML =
+    `<option value="">All Merchants</option>` + Object.keys(appState.merchants).map((m) => `<option value="${m}">${m}</option>`).join("");
+}
+
+function renderCatalogTable() {
+  const cat = document.getElementById("cat-filter-category").value;
+  const merch = document.getElementById("cat-filter-merchant").value;
+  const rows = appState.items.filter((i) => (!cat || i.category === cat) && (!merch || i.merchant === merch));
+  document.getElementById("catalog-table-wrap").innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Product</th><th>Category</th><th>Merchant</th>
+          <th>Price</th><th>Stock</th><th>Regions</th><th>Pop</th><th>Desc</th><th>Rel / Claim</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows
+          .map(
+            (i) => `
+            <tr>
+              <td><code>${escapeHtml(i.id)}</code></td>
+              <td>${escapeHtml(i.name)} ${i.promo_label ? `<span class="badge badge-warn">${escapeHtml(i.promo_label)}</span>` : ""}</td>
+              <td>${escapeHtml(i.category)}</td>
+              <td>${escapeHtml(i.merchant)}</td>
+              <td>${i.price.toFixed(2)}</td>
+              <td>${i.stock}</td>
+              <td>${i.regions.join(", ")}</td>
+              <td>${i.popularity}</td>
+              <td>v${i.description_version}</td>
+              <td>${i.merchant_reliability.toFixed(2)} / ${i.claimed_quality.toFixed(2)}</td>
+            </tr>
+          `
+          )
+          .join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderFairnessAudit() {
+  const audit = appState.fairness_audit;
+  const badge = document.getElementById("audit-badge");
+  badge.textContent = audit.status;
+  badge.className = `badge ${badgeClassForStatus(audit.status)}`;
+
+  const userRows = Object.entries(audit.user_coverage)
+    .map(
+      ([uid, info]) =>
+        `<tr><td>${uid}</td><td>${info.budget}</td><td>${info.region}</td><td>${info.feasible_items}</td><td>${info.satisfaction}</td></tr>`
+    )
+    .join("");
+
+  document.getElementById("fairness-audit-panel").innerHTML = `
+    <dl class="kv-list">
+      <dt>Merchant Jain</dt><dd>${audit.merchant_jain.toFixed(4)}</dd>
+      <dt>Category Entropy</dt><dd>${audit.category_entropy.toFixed(4)}</dd>
+      <dt>Findings</dt><dd>${audit.findings.map(escapeHtml).join(" ")}</dd>
+    </dl>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>User</th><th>Budget</th><th>Region</th><th>Feasible</th><th>Satisfaction</th></tr></thead>
+        <tbody>${userRows}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function loadTeam() {
+  let members = [];
+  try {
+    const res = await api("/api/team");
+    members = res.members || [];
+  } catch {
+    members = [];
+  }
+  document.getElementById("team-count-badge").textContent = `${members.length} Members`;
+  document.getElementById("team-grid").innerHTML = members
+    .map((m) => {
+      const initials = m.name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join("");
+      return `
+        <article class="team-card">
+          <div class="team-head">
+            <div class="avatar">${escapeHtml(initials)}</div>
+            <div class="team-name">${escapeHtml(m.name)}</div>
+          </div>
+          <p class="muted">${escapeHtml(m.responsibility)}</p>
+          <div class="team-files">
+            ${m.files.map((f) => `<code>${escapeHtml(f)}</code>`).join("")}
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+async function loadInitialState() {
+  appState = await api("/api/state");
+  renderTopStatus();
+  renderUserControls();
+  renderCatalogFilters();
+  renderCatalogTable();
+  renderEvaluationPanel();
+  renderFairnessAudit();
+  document.getElementById("lab-status").textContent =
+    `${appState.policy_info.states_learned} Q-states · 12 held-out seeds × 24 rounds`;
+  loadTeam();
+}
+
+function bindEvents() {
+  document.getElementById("chat-user-select").addEventListener("change", syncActiveUserSidebar);
+  document.getElementById("cat-filter-category").addEventListener("change", renderCatalogTable);
+  document.getElementById("cat-filter-merchant").addEventListener("change", renderCatalogTable);
+
+  document.querySelectorAll(".chip-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("chat-input").value = btn.dataset.prompt;
+      document.getElementById("chat-form").requestSubmit();
+    });
+  });
+
+  document.getElementById("btn-reset-session").addEventListener("click", async () => {
+    appState = await api("/api/reset", { method: "POST" });
+    renderTopStatus();
+    renderUserControls();
+    renderCatalogTable();
+    renderFairnessAudit();
+    document.getElementById("slate-cards").innerHTML = "";
+    document.getElementById("inspector-drawer").style.display = "none";
+    document.getElementById("chat-response-area").style.display = "none";
+  });
+
+  document.getElementById("btn-apply-user").addEventListener("click", async () => {
+    const uid = document.getElementById("chat-user-select").value;
+    const allowed = Array.from(document.querySelectorAll(".allow-cat-cb:checked")).map((c) => c.value);
+    appState = await api(`/api/user/${uid}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        budget: Number(document.getElementById("ctrl-budget").value),
+        region: document.getElementById("ctrl-region").value,
+        declared_category: document.getElementById("ctrl-declared").value,
+        allowed_categories: allowed,
+      }),
+    });
+    renderTopStatus();
+    renderUserControls();
+    renderFairnessAudit();
+  });
+
+  document.getElementById("chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const uid = document.getElementById("chat-user-select").value;
+    const msg = document.getElementById("chat-input").value.trim();
+    if (!msg) return;
+    const totalBudgetRaw = document.getElementById("ctrl-total-budget").value;
+    const strategyOverride = document.getElementById("ctrl-strategy").value || null;
+    try {
+      const res = await api("/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: uid,
+          message: msg,
+          total_budget: totalBudgetRaw ? Number(totalBudgetRaw) : null,
+          strategy_override: strategyOverride,
+        }),
+      });
+      appState = await api("/api/state");
+      renderTopStatus();
+      syncActiveUserSidebar();
+      renderChatResult(res);
+      renderFairnessAudit();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  const arenaPayload = () => ({
+    seed: Number(document.getElementById("arena-seed").value),
+    rounds: Number(document.getElementById("arena-rounds").value),
+    approach: document.getElementById("arena-approach").value,
+    planning: document.getElementById("arena-planning").checked,
+    uncertainty: document.getElementById("arena-uncertainty").checked,
+    dynamic: document.getElementById("arena-dynamic").checked,
+  });
+
+  document.getElementById("btn-arena-reset").addEventListener("click", async () => {
+    renderArena(await api("/api/arena/init", { method: "POST", body: JSON.stringify(arenaPayload()) }));
+  });
+  document.getElementById("btn-arena-step").addEventListener("click", async () => {
+    renderArena(await api("/api/arena/step", { method: "POST" }));
+  });
+  document.getElementById("btn-arena-run").addEventListener("click", async () => {
+    const btn = document.getElementById("btn-arena-run");
+    btn.disabled = true;
+    try {
+      renderArena(await api("/api/arena/run", { method: "POST", body: JSON.stringify(arenaPayload()) }));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-train-policy").addEventListener("click", async () => {
+    const btn = document.getElementById("btn-train-policy");
+    const status = document.getElementById("lab-status");
+    btn.disabled = true;
+    status.textContent = "Training Q-policy (200 episodes)…";
+    try {
+      const res = await api("/api/train", { method: "POST", body: JSON.stringify({ episodes: 200, rounds: 24, seed: 7 }) });
+      appState = await api("/api/state");
+      renderTopStatus();
+      status.textContent = `Trained ${res.states_learned} Q-states (${res.training_decisions} updates).`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-run-eval").addEventListener("click", async () => {
+    const btn = document.getElementById("btn-run-eval");
+    const status = document.getElementById("lab-status");
+    btn.disabled = true;
+    status.textContent = "Running 12-seed evaluation…";
+    try {
+      const res = await api("/api/evaluate", { method: "POST", body: JSON.stringify({ seeds: 12, seed_start: 100, rounds: 24 }) });
+      appState.evaluation = res;
+      renderEvaluationPanel();
+      status.textContent = `${appState.policy_info.states_learned} Q-states · evaluation updated.`;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("llm-config-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await api("/api/llm/config", {
+      method: "POST",
+      body: JSON.stringify({
+        mode: document.getElementById("llm-mode").value,
+        gemini_api_key: document.getElementById("llm-gemini-key").value,
+        gemini_model: document.getElementById("llm-gemini-model").value,
+        openai_api_key: document.getElementById("llm-openai-key").value,
+        openai_base_url: document.getElementById("llm-openai-url").value,
+        openai_model: document.getElementById("llm-openai-model").value,
+        ollama_host: document.getElementById("llm-ollama-host").value,
+        ollama_model: document.getElementById("llm-ollama-model").value,
+      }),
+    });
+    appState.llm_status = res.llm_status;
+    renderTopStatus();
+    document.getElementById("llm-test-result").textContent = `Saved (${res.llm_status.active_provider}).`;
+  });
+
+  document.getElementById("btn-test-llm").addEventListener("click", async () => {
+    const out = document.getElementById("llm-test-result");
+    out.textContent = "Testing…";
+    const res = await api("/api/llm/test", { method: "POST" });
+    out.textContent = `[${res.provider}] ${res.message}`;
+  });
+}
+
+setupTabs();
+bindEvents();
+loadInitialState();

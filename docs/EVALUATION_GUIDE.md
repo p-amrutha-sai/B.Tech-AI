@@ -1,36 +1,31 @@
-# Evaluation walkthrough and viva guide
+# Evaluation Walkthrough and Viva Guide
 
-## Before the evaluation
+## Starting the Platform
 
-Use Python 3.10+ and open a terminal in the project root. The included policy and synthetic fixture allow immediate execution without internet access. Run `python3 -m unittest discover -s tests -v`. Review the report, especially negative results and simulator limitations. Each team member should complete the truthful contribution record and be able to explain the code they submit. The evaluation date was not supplied; all deliverables were prepared for immediate review.
+1. Open a terminal in the repository root and run `python -m unittest discover -s tests -v`.
+2. Start the web frontend with `python app.py` and open **http://127.0.0.1:8000**.
+3. Optionally configure a live Gemini, OpenAI-compatible, or local Ollama provider under **GenAI & Fairness Audit** (or leave it in automatic `structured_fallback` mode—no private credentials are needed).
 
-## A 7-minute demonstration
+## Live Demonstration Flow (5–7 Minutes)
 
-1. **Explain the problem (45 seconds).** Six synthetic shoppers receive repeated recommendations. Budgets, inventory, prices, preferences and merchant exposure change. The objective is useful recommendations with explicit diversity/fairness trade-offs. Generative AI is excluded for this evaluation stage.
-2. **Show a valid slate (60 seconds).** Run `python3 -m recsys recommend --user u0 --budget 25 --strategy diverse`. Point to the graph path, predicted purchase probability, campaign intent, and constraint rejection counts. A slate is a set of alternatives; the ordinary budget is per item.
-3. **Show infeasibility (30 seconds).** Run `python3 -m recsys recommend --user u0 --budget 1`. The empty result explains why. It does not bypass the budget to satisfy a platform diversity target.
-4. **Run the whole pipeline (90 seconds).** Run `python3 -m recsys demo`. Open `results/demo_excerpt.json` or the full trace. Show clarification, A* action sequence, feedback, updated beliefs and a replan after a budget or interest change. All explanations are fixed templates grounded in actual module outputs.
-5. **Show dynamics (45 seconds).** In `results/demo.json`, inspect `events`: price change (4), negative review (6), budget change (8), new merchant (10), interest shifts (12), stock outage (16), popularity growth (18). Merchant responses change prices and product description versions. Round numbers start at zero.
-6. **Discuss measured results (90 seconds).** Show `results/summary.md`, the report plots, and `results/evaluation.json`. Explain separate training/test seeds, frozen evaluation, baselines, ablations, and a result where the learner loses. Jain exposure equality is not proof of equitable treatment conditional on relevance or delivery eligibility.
-7. **Explain one calculation (45 seconds).** Calculate a Beta update and a Q-learning update. Show a failed planned action leaving its goal facts false. Explain why the 12-item pool means catalog-wide optimality is not guaranteed.
+1. **Problem Overview:** Six synthetic user personas (`u0`–`u5`) interact over multi-round horizons while budgets, inventory, prices, interests, and merchant exposures evolve.
+2. **Natural-Language Recommendation (Modules 1–5):**
+   - In **Interactive Recommender**, select `u0` and send `"Recommend tech or books under 30"`.
+   - Point out the `RecommenderAgent` parsed constraints, Q-learning strategy badge, A* campaign intent, BFS graph paths on each card, Beta purchase probabilities, and grounded item explanations.
+3. **Hard-Constraint Infeasibility:**
+   - Send `"Only books under 1"` (or set budget to `1`). Observe the empty slate (`status: infeasible`) with exact hard-constraint rejection counts—showing mandatory constraints are never relaxed.
+4. **Interactive Feedback & Replanning:**
+   - Click **Buy**, **Reject**, or **Bad Review** on a recommended item. Show how `BetaBelief` posteriors, user satisfaction, merchant stock/promo pricing, Fairness Agent status, and A* replanning update immediately.
+5. **Multi-Agent Arena (24-Round Simulation):**
+   - Open **Multi-Agent Arena**, set seed `42`, and click **Run Full Simulation** (or **Step 1 Round**).
+   - Highlight dynamic events (round 4 price hike, round 6 negative review, round 8 budget drop, round 10 new merchant `m5`, round 12 interest shifts, round 16 stock outage, round 20 restock, and proactive merchant promotions), User/Merchant/Fairness logs, and the SVG trajectory curves.
+6. **Baselines, Ablations & Trade-offs:**
+   - Open **Catalog & Policy Lab** and inspect the 12-seed benchmark table and chart from `results/evaluation.json` / `results/summary.md`.
+   - Explain why `learned` improves merchant Jain equality and retention over `popular`/`personalized` while acknowledging the immediate-reward trade-off of `ask_preference`/`wait` turns in `no_planning`.
 
-The saved example and measured results can be inspected without retraining. A small fresh experiment is available with `python3 -m recsys evaluate --seeds 2 --seed-start 200 --output results/quick_check`.
+## Key Viva Questions
 
-## Questions the team should be ready to answer
-
-- Why BFS? The graph edges are unweighted, so BFS finds shortest explanation paths within the hop bound. CSP slate optimization is a separate search over feasible item combinations.
-- What is a CSP variable? Each of three slate positions selects a distinct candidate item. Unary feasibility restrictions apply per item; the optional cart constraint couples prices. Category/merchant shortfalls enter the soft objective, so this is a weighted soft CSP rather than pure feasibility alone.
-- Is slate search globally optimal? It exhaustively searches the bounded candidate pool, not the full catalog. The tests compare unrestricted small instances against an independent combinations-based solution.
-- Is planning real? A* searches symbolic states with preconditions, costs and effects. The first plan requires clarification before familiar items, then category introduction, then comparison. Budget/fatigue facts can require extra steps. Execution feedback determines whether effects occurred.
-- Why not equate clicks with liking? A click receives 0.35 units of fractional preference evidence, compared with 1 unit for a normal purchase; gifts are discounted and unobserved/uncertain silence carries little evidence. This is an interpretable evidence model, not a calibrated human-behavior posterior.
-- How is merchant trust protected? Merchant-written quality claims cannot update trust by themselves. Fulfillment observations update reliability; corroborated reviews can update claim/reviewer credibility. A purchase and its review share one transaction key, so the same fulfillment is counted once while still corroborating the review. Synthetic verification labels are assumptions, not a real fraud detector.
-- What does RL control? It selects among five scoring/coverage strategies. Search and the CSP still choose feasible products, and the planner controls the campaign stage. This is sequential Q-learning, not five disconnected heuristics presented as learning.
-- What happens during clarification/rest? They have explicit small costs. During training their discounted rewards are carried into the transition between successive recommendation decisions for that user, with discount raised to the elapsed turn count.
-- Does the model see true preferences? No hidden preference or quality vector enters the public catalog or policy. It does observe the simulator's satisfaction feedback proxy, gift/attention annotations and fulfillment observations; those are strong assumptions for real-world transfer.
-- Why might no planning score better? Questions and rest consume turns and incur costs. A short-horizon simulation can reward immediate item exposure; that is a meaningful limitation of this campaign model, not a result to conceal.
-- Why might the learner lose to personalized ranking? Coarse state bins, finite training, changing dynamics, a hand-designed reward and the exploration/coverage trade-off can all matter. Experiments support only the measured synthetic setting; they do not establish a generally superior algorithm.
-- What remains outside scope? Generative AI, real behavioral validation, production fairness guarantees and a browser interface. Actual names/individual contribution declarations must come from the team.
-
-## Quick integrity check
-
-The source code, data, saved policy, raw runs, summary and report are bundled. `results/VALIDATION.json` records actual validation and file hashes. If you modify source or regenerate results with other settings, rerun checks and update the report before quoting its numbers.
+- **How does Module 5 respect Modules 1–4?** `RecommenderAgent` parses natural language into constraints and generates explanations strictly from `decision["items"]`, `paths`, `predictions`, `slate`, and `plan`; the LLM never picks products directly.
+- **Why does `select_pool` preserve representatives?** Within the 12-item pool cap, top-3 scored items plus one representative per category and per lowest-exposure merchant are reserved without silent truncation so new entrants like `m5` are not starved.
+- **How is merchant trust protected?** Self-reported `claimed_quality` is shrunk toward `0.5` by independently corroborated claim credibility (`self.claims`), and a shared transaction key prevents double-counting fulfillment across a purchase and its review.
+- **Why did `replans` decrease and how does the planner avoid thrashing?** Passive `"ignore"` interactions no longer trigger `"reject"` replans, `lower_cost_alternative` accepts non-rejected feasible slates, and unsuccessful `introduce_category`/`compare` steps enter a 2-turn `familiar` cooldown instead of clearing the plan every round.

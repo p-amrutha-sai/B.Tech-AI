@@ -1,98 +1,52 @@
-# Dynamic Recommendation Platform
+# Dynamic Recommendation Platform with User and Merchant Agents
 
-The agents here are ordinary programmed user/merchant simulators. There are no LLMs, natural-language generation services, credentials, model downloads, or external datasets.
+A 5-module interactive AI recommendation platform combining **Graph Search & Soft CSP**, **A* Campaign Planning**, **Discounted Bayesian Uncertainty**, **Tabular Q-Learning**, and a **Multi-Agent Generative AI Layer** served through a **FastAPI web application**.
 
-The system recommends affordable, available products to evolving synthetic users while measuring satisfaction, diversity and merchant exposure. It combines graph retrieval, a soft CSP, symbolic campaign planning, discounted Bayesian evidence and a learned sequential recommendation strategy.
+No private API keys are required to run or evaluate the platform. All five modules execute end-to-end out of the box with a zero-credential structured-agent fallback, and can connect live to **Google Gemini**, **OpenAI-compatible APIs**, or **local Ollama** via environment variables or the in-app **GenAI & Fairness Audit** settings tab.
 
-## Run immediately
+## Quick Start (Web Frontend)
 
-Requires **Python 3.10 or later**. Use a terminal in this project's root folder. Nothing needs to be installed with pip.
-
-```sh
-python3 -m recsys demo
-python3 -m unittest discover -s tests -v
-```
-
-The first command runs all four modules across 24 rounds using the included trained policy and writes `results/demo.json`. It prints actual metrics. The second runs the correctness and integration checks.
-
-For a single request, including an explanation of feasibility:
+Requires **Python 3.10+**. Install runtime dependencies (if not already present) and start the web application:
 
 ```sh
-python3 -m recsys recommend --user u0 --budget 25 --strategy diverse
-python3 -m recsys recommend --user u0 --budget 1
-python3 -m recsys recommend --user u4 --allowed-categories books
-python3 -m recsys recommend --user u0 --budget 40 --total-budget 25
+pip install -r requirements.txt
+python app.py
 ```
 
-Budget normally means the **maximum price of each recommended item**, since a slate contains alternatives, not a shopping basket. `--total-budget` explicitly demonstrates an additional cart budget. Items never bypass budget, stock, delivery, category allow-lists or repetition caps. An empty or shorter result is valid and explained.
+Then open **http://127.0.0.1:8000** in your browser. (`python -m recsys` also starts the same web server.)
 
-## Reproduce the submitted experiments
+### What You Can Do in the Web Interface
+1. **Interactive Recommender (Modules 1–5):** Select or adjust any user persona (`u0`–`u5`, budget, cart total budget, region, declared category, mandatory allow-list), submit natural-language shopping requests, inspect BFS explanation paths, Beta preference beliefs, A* campaign steps, CSP rejections/trade-offs, grounded GenAI explanations, and submit real-time clicks, likes, purchases, gifts, rejections, or reviews.
+2. **Multi-Agent Arena:** Step round-by-round or run full 24-round dynamic simulations (price hikes, negative reviews, budget drops, new merchant `m5`, interest shifts, stock outage, restock, and proactive merchant promos) while watching live SVG trajectories and User, Merchant, Fairness, and Coordinator agent logs.
+3. **Catalog & Policy Lab:** Browse live catalog state (including merchant reliability vs. claimed quality and description versions), retrain the Q-learning policy, and run 12-seed frozen held-out evaluations against baselines and ablations.
+4. **GenAI & Fairness Audit:** Configure or test live LLM providers (`auto`, `gemini`, `openai`, `ollama`, `offline`) and inspect live Fairness Agent audits (merchant Jain index, category entropy, and user-group coverage).
+
+## Reproduce Tests, Training & Evaluation
 
 ```sh
-python3 -m recsys train --episodes 200 --rounds 24 --seed 7 --output results/policy.json
-python3 -m recsys evaluate --policy results/policy.json --seeds 12 --seed-start 100 --rounds 24 --output results
-python3 -m recsys demo --policy results/policy.json --seed 42 --rounds 24 --output results/demo.json
+python -m unittest discover -s tests -v
+python run_all.py
 ```
 
-Or use `python3 run_all.py` to run tests, training, evaluation and the demo in that order. It overwrites the corresponding generated result files. The checked-in report describes the submitted default settings; if settings or code change, its numbers must be updated too. Runtime depends on the machine; this is a small CPU-only experiment.
+`run_all.py` runs the unit/integration/API test suite, trains `results/policy.json` across 200 synthetic episodes (seeds `500000`–`500199`), runs frozen held-out evaluations across 12 independent seeds (`100`–`111`) for all six policy variants, and rebuilds `results/charts/*.svg`, `docs/FINAL_REPORT.md`, and `docs/FINAL_REPORT.pdf`.
 
-Training environment seeds are 500000-500199. Evaluation uses 100-111, and the demonstration uses 42. Evaluation freezes Q-values and rejects overlapping training seeds. Keyed random draws match exogenous user/item events between policies for the same seed; policy-dependent histories still differ. Repeating the same command and Python implementation produces the same numerical experiment outputs.
-
-## Repository map
+## Repository Map
 
 | Path | Purpose |
 |---|---|
-| `recsys/models.py` | Public users, items, merchants and interactions |
-| `recsys/search.py` | Typed graph BFS, candidate pool and backtracking soft CSP |
-| `recsys/planning.py` | A* campaign plans, preconditions/effects and replanning |
-| `recsys/uncertainty.py` | Preference, purchase, reliability and credibility beliefs |
-| `recsys/rl.py` | Q-learning state, five strategies, updates and persistence |
-| `recsys/platform.py` | Integration and evidence-based, fixed-template explanations |
-| `recsys/simulation.py` | Hidden response model, user/merchant agents and scenarios |
-| `recsys/evaluation.py` | Baselines, ablations, metrics and paired seed comparisons |
-| `data/catalog.json` | Included original synthetic fixture |
-| `tests/test_modules.py` | Correctness, reproducibility and integration tests |
-| `results/policy.json` | Trained Q-table, visit counts and training provenance |
-| `results/evaluation.json` | Complete measured results and approximate intervals |
-| `results/metrics.csv` | One row per policy and evaluation seed |
-| `results/round_metrics.json` | Round-by-round reward, satisfaction, retention and fairness |
-| `results/demo.json` | Full module-by-module demonstration trace |
-| `docs/FINAL_REPORT.pdf` | Evaluation report |
-| `docs/FINAL_REPORT.md` | Editable report source |
-| `docs/EVALUATION_GUIDE.md` | Live demonstration and viva preparation |
-| `docs/REQUIREMENTS.md` | Brief-to-implementation traceability |
-
-All runtime dependencies are Python's standard library. `requirements.txt` documents that fact. Optional report generation uses ReportLab and is separate from the runnable project: `python3 tools/build_report.py` rebuilds the report and charts from saved results when ReportLab is installed.
-
-## How the modules connect
-
-1. The planner chooses the next campaign action from actual observed campaign facts. Clarification and rest are real non-recommendation turns.
-2. Q-learning chooses a ranking strategy: popular, personalized, diverse, fair or exploratory. Fixed baselines choose a fixed strategy.
-3. BFS discovers candidate items and returns paths through user, category, item, merchant and review nodes.
-4. Bayesian evidence produces preference estimates, purchase probabilities and risk information.
-5. The CSP filters mandatory constraints and searches an unordered slate. It optimizes item scores minus explicit shortfalls in soft category and merchant coverage targets.
-6. Simulated feedback changes beliefs, histories, satisfaction, stock, popularity and merchant exposure. The planner checks observed effects and replans when needed. Training updates Q-values; evaluation never updates them.
-
-Search is exact **within a maximum 12-item candidate pool**. The pool preserves the top three scored items, category representatives and merchant representatives before truncation. It does not claim global catalog optimality. `solve_slate(..., pool_limit=None)` disables this approximation for small exhaustive checks.
-
-The A* planner is optimal only in its small deterministic symbolic model. It does not assume users will follow a plan: a failed action does not acquire its expected effects. A familiar step requires positive feedback in the current favored category; introduction requires positive feedback in an alternative category; comparison requires engagement with a slate of at least two items. Q-learning uses a coarse observed state and is not guaranteed to find an optimal policy in this partially observed, changing simulation.
-
-## Inputs and sample output
-
-Input records are included in `data/catalog.json`: 6 users, 5 initial merchants, 40 products and 4 categories. A deterministic scenario adds a sixth merchant and four products. Edit the fixture for different budgets, regions, allowed categories, prices, stock or declared interests; rebuild it with `python3 data/generate_catalog.py` to restore the original fixture.
-
-`recommend` prints item IDs, graph paths, a campaign plan, belief predictions, constraint rejection counts, soft-objective shortfalls and fixed-template explanations. For budget 1, the result has `status: "infeasible"`, no items and an explicit hard-constraint shortfall. This is intentional.
-
-The full demo includes `events`, `metrics` and a chronological `trace`. Each recommendation trace includes `decision.paths`, `decision.predictions`, `decision.slate`, `decision.plan`, observations and updated beliefs. Inspect `results/demo_excerpt.json` for a compact saved example.
-
-## Evaluation interpretation
-
-See `results/summary.md` and the report for measured comparisons. The suite compares popular-only ranking, highest predicted purchase probability, fixed diversity, learned Q-learning, and two ablations (no planning; no belief updates). All share hard constraints. The three fixed baselines share the same planner; popular and personalized baselines use their named ranking score without campaign score bonuses. The fixed-diversity policy uses the same campaign bonuses as the integrated model.
-
-Metrics include cumulative reward, reward per decision, click/purchase rates, final satisfaction, retention, within-slate category ratio, category entropy, novelty, Jain merchant exposure equality, item exposure HHI, repetition, purchase Brier score and hard-constraint violations. Intervals are approximate and calculated across independent seeds, not individual impressions. Retention is simulated continued participation, not evidence from real people.
-
-The learner is not required to win every metric. Read the paired differences and limitations rather than treating a single aggregate score as proof of real-world superiority. The no-planning/no-updates ablations apply a policy trained with those components, so part of their effect can be state-distribution shift.
-
-## Scope and provenance
-
-See `data/DATA_CARD.md`, `docs/ACKNOWLEDGMENTS.md` and `docs/CONTRIBUTIONS.md`. Code and synthetic data were created with AI coding assistance for this request. No real users, purchases, reviews or human study were used. Research inspired the formulation; no referenced project's source code, weights or datasets were copied. Team member names and individual contribution claims require the team's own truthful confirmation before submission.
+| `app.py`, `recsys/api.py`, `recsys/__main__.py` | FastAPI backend and web server entrypoint |
+| `frontend/` | Interactive single-page web UI (`index.html`, `styles.css`, `app.js`) |
+| `recsys/models.py` | Core dataclasses (`Item`, `Merchant`, `User`, `Interaction`, `Catalog`) |
+| `recsys/search.py` | Module 1: Cached typed graph BFS + representative-preserving branch-and-bound soft CSP |
+| `recsys/planning.py` | Module 2: Memoized A* campaign planner with cooldowns and execution monitoring |
+| `recsys/uncertainty.py` | Module 3: Discounted Beta beliefs for preferences, purchase propensity, reliability & claim quality |
+| `recsys/rl.py` | Module 4: Tabular Q-learning state encoding, 5 ranking strategies, persistence |
+| `recsys/genai.py` | Module 5: Hybrid LLM adapter + `RecommenderAgent`, `UserAgentPersona`, `MerchantAgent`, `FairnessAgent`, `PlatformCoordinatorAgent` |
+| `recsys/platform.py` | End-to-end pipeline integration |
+| `recsys/simulation.py` | Multi-round dynamic user/merchant simulation engine and Q-policy training |
+| `recsys/evaluation.py` | Frozen held-out evaluation across baselines and ablations |
+| `data/` | Synthetic catalog fixture (`catalog.json`), generator (`generate_catalog.py`), and `DATA_CARD.md` |
+| `tests/test_modules.py` | Unit, integration, GenAI, and FastAPI endpoint tests |
+| `results/` | Trained `policy.json`, `evaluation.json`, `metrics.csv`, `round_metrics.json`, `summary.md`, and SVG charts |
+| `tools/build_report.py` | Pure-Python SVG chart generator and report compiler |
+| `docs/` | `FINAL_REPORT.md`/`.pdf`, `REQUIREMENTS.md`, `EVALUATION_GUIDE.md`, `TEAM_GUIDE.md`, `ACKNOWLEDGMENTS.md` |

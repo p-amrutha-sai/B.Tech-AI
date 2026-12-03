@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>Dynamic Recommendation Platform</title>
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">AI</div>
+        <div>
+          <h1>Dynamic Recommendation Platform</h1>
+          <p class="subtitle">Group 13 · Multi-Agent Recommender</p>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Primary Navigation">
+        <button class="tab active" data-tab="chat">Recommend</button>
+        <button class="tab" data-tab="arena">Simulation</button>
+        <button class="tab" data-tab="lab">Benchmarks</button>
+        <button class="tab" data-tab="settings">Settings</button>
+        <button class="tab" data-tab="guide">Guide</button>
+        <button class="tab" data-tab="team">Team</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span id="pill-llm" class="status-dot-pill"><span class="dot"></span><span id="pill-llm-text">Checking…</span></span>
+        <button id="btn-reset-session" class="btn btn-outline btn-sm">Reset</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- PAGE 1: RECOMMEND -->
+    <section id="tab-chat" class="tab-panel active">
+      <div class="workspace-grid">
+        <aside class="sidebar">
+          <div class="card">
+            <label class="field">
+              <span class="field-label">Shopper</span>
+              <select id="chat-user-select"></select>
+            </label>
+            <div id="user-persona-box" class="persona-summary"></div>
+
+            <div class="section-block">
+              <h3 class="section-title">Interest Profile</h3>
+              <div id="user-beliefs-bars" class="belief-bars"></div>
+            </div>
+
+            <details class="constraints-drawer">
+              <summary>Filters &amp; Overrides</summary>
+              <div class="drawer-body">
+                <div class="field-row">
+                  <label class="field">
+                    <span class="field-label">Item Budget</span>
+                    <input id="ctrl-budget" type="number" min="0" step="1" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Cart Total</span>
+                    <input id="ctrl-total-budget" type="number" min="0" step="1" placeholder="Optional" />
+                  </label>
+                </div>
+                <div class="field-row">
+                  <label class="field">
+                    <span class="field-label">Region</span>
+                    <select id="ctrl-region">
+                      <option value="north">north</option>
+                      <option value="south">south</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Interest</span>
+                    <select id="ctrl-declared"></select>
+                  </label>
+                </div>
+                <label class="field">
+                  <span class="field-label">Strategy</span>
+                  <select id="ctrl-strategy">
+                    <option value="">Auto (Q-Policy)</option>
+                    <option value="popular">popular</option>
+                    <option value="personalized">personalized</option>
+                    <option value="diverse">diverse</option>
+                    <option value="fair">fair</option>
+                    <option value="explore">explore</option>
+                  </select>
+                </label>
+                <div class="field">
+                  <span class="field-label">Allowed Categories</span>
+                  <div id="ctrl-allow-cats" class="chip-group"></div>
+                </div>
+                <button id="btn-apply-user" class="btn btn-secondary full-width">Apply</button>
+              </div>
+            </details>
+          </div>
+        </aside>
+
+        <section class="main-col">
+          <div class="card search-card">
+            <form id="chat-form" class="chat-input-row">
+              <input id="chat-input" type="text" placeholder="What are you looking for? (e.g. tech or books under 30)" required />
+              <button type="submit" class="btn btn-primary">Recommend</button>
+            </form>
+            <div class="quick-prompts">
+              <button type="button" class="chip-btn" data-prompt="Recommend tech or books under 30">Tech or books &le; 30</button>
+              <button type="button" class="chip-btn" data-prompt="Show me diverse options across categories">More variety</button>
+              <button type="button" class="chip-btn" data-prompt="Too expensive, find options under 18">Under 18</button>
+              <button type="button" class="chip-btn" data-prompt="Only books with total budget 25">Books, cart 25</button>
+            </div>
+          </div>
+
+          <div id="chat-response-area" class="card response-empty" style="display:none"></div>
+
+          <div id="slate-cards" class="slate-grid"></div>
+
+          <details id="inspector-drawer" class="card inspector-drawer" style="display:none">
+            <summary>Technical Trace (Search · A* Plan · Q-State · Fairness)</summary>
+            <div id="inspector-content" class="inspector-grid"></div>
+          </details>
+        </section>
+      </div>
+    </section>
+
+    <!-- PAGE 2: SIMULATION -->
+    <section id="tab-arena" class="tab-panel">
+      <div class="card toolbar-card">
+        <div class="toolbar-fields">
+          <label class="field compact">
+            <span class="field-label">Seed</span>
+            <input id="arena-seed" type="number" value="42" />
+          </label>
+          <label class="field compact">
+            <span class="field-label">Rounds</span>
+            <input id="arena-rounds" type="number" value="24" min="1" max="60" />
+          </label>
+          <label class="field">
+            <span class="field-label">Policy</span>
+            <select id="arena-approach">
+              <option value="learned">Learned Q-Policy</option>
+              <option value="popular">Popular</option>
+              <option value="personalized">Personalized</option>
+              <option value="diverse">Fixed Diversity</option>
+            </select>
+          </label>
+          <label class="toggle"><input id="arena-planning" type="checkbox" checked /> Planning</label>
+          <label class="toggle"><input id="arena-uncertainty" type="checkbox" checked /> Beliefs</label>
+          <label class="toggle"><input id="arena-dynamic" type="checkbox" checked /> Events</label>
+        </div>
+        <div class="toolbar-buttons">
+          <button id="btn-arena-reset" class="btn btn-outline">Reset</button>
+          <button id="btn-arena-step" class="btn btn-secondary">Step</button>
+          <button id="btn-arena-run" class="btn btn-primary">Run All</button>
+        </div>
+      </div>
+
+      <div id="arena-kpis" class="kpi-grid"></div>
+
+      <div class="grid-2col">
+        <div class="card">
+          <div class="card-top"><h2>Trajectory Over Rounds</h2></div>
+          <div id="arena-line-chart" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-top"><h2>Merchant Exposure</h2></div>
+          <div id="arena-merchant-chart" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 24px">
+        <div class="card-top">
+          <h2>Round Activity</h2>
+          <span id="arena-round-badge" class="badge badge-info">Round 0</span>
+        </div>
+        <div id="arena-log" class="agent-log">
+          <p class="muted">Run or step through rounds to view events and agent reactions.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 3: BENCHMARKS & CATALOG -->
+    <section id="tab-lab" class="tab-panel">
+      <div class="card">
+        <div class="card-top">
+          <div>
+            <h2>Policy Benchmarks</h2>
+            <p id="lab-status" class="muted"></p>
+          </div>
+          <div class="btn-group">
+            <button id="btn-train-policy" class="btn btn-outline">Retrain Policy</button>
+            <button id="btn-run-eval" class="btn btn-primary">Run Evaluation</button>
+          </div>
+        </div>
+        <div id="eval-chart" class="chart-box"></div>
+        <div id="eval-table-wrap" class="table-wrap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-top">
+          <h2>Product Catalog</h2>
+          <div class="catalog-filters">
+            <select id="cat-filter-category"><option value="">All Categories</option></select>
+            <select id="cat-filter-merchant"><option value="">All Merchants</option></select>
+          </div>
+        </div>
+        <div id="catalog-table-wrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- PAGE 4: SETTINGS & FAIRNESS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="grid-2col" style="margin-top:0">
+        <div class="card">
+          <div class="card-top">
+            <h2>LLM Provider</h2>
+            <span id="settings-llm-pill" class="badge badge-neutral">—</span>
+          </div>
+          <form id="llm-config-form" class="form-stack">
+            <label class="field">
+              <span class="field-label">Mode</span>
+              <select id="llm-mode">
+                <option value="auto">Auto</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI-Compatible</option>
+                <option value="ollama">Local Ollama</option>
+                <option value="offline">Offline Structured Fallback</option>
+              </select>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Gemini Key</span>
+                <input id="llm-gemini-key" type="password" placeholder="Optional" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span class="field-label">Gemini Model</span>
+                <input id="llm-gemini-model" type="text" value="gemini-2.5-flash" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">OpenAI Key</span>
+                <input id="llm-openai-key" type="password" placeholder="Optional" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span class="field-label">OpenAI Model</span>
+                <input id="llm-openai-model" type="text" value="gpt-4o-mini" />
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">OpenAI Base URL</span>
+              <input id="llm-openai-url" type="text" value="https://api.openai.com/v1" />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Ollama Host</span>
+                <input id="llm-ollama-host" type="text" value="http://localhost:11434" />
+              </label>
+              <label class="field">
+                <span class="field-label">Ollama Model</span>
+                <input id="llm-ollama-model" type="text" placeholder="llama3.2" />
+              </label>
+            </div>
+            <div class="btn-group" style="margin-top:8px">
+              <button type="submit" class="btn btn-primary">Save</button>
+              <button type="button" id="btn-test-llm" class="btn btn-outline">Test Connection</button>
+            </div>
+            <div id="llm-test-result" class="muted" style="margin-top:8px"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-top">
+            <h2>Fairness Audit</h2>
+            <span id="audit-badge" class="badge badge-success">Balanced</span>
+          </div>
+          <div id="fairness-audit-panel"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 5: DEDICATED INSTRUCTIONS & ARCHITECTURE GUIDE -->
+    <section id="tab-guide" class="tab-panel">
+      <div class="guide-layout">
+        <div class="card">
+          <h2>How to Use the Platform</h2>
+          <div class="guide-steps">
+            <div class="guide-step">
+              <span class="step-num">1</span>
+              <div>
+                <strong>Recommend</strong>
+                <p class="muted">Choose a shopper on the left, optionally expand <em>Filters &amp; Overrides</em> to test hard budgets or category allow-lists, and type a natural-language query. Click <strong>Buy</strong>, <strong>Like</strong>, or <strong>Reject</strong> on any returned item to update Bayesian beliefs and A* plans in real time.</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <span class="step-num">2</span>
+              <div>
+                <strong>Simulation (Multi-Agent Arena)</strong>
+                <p class="muted">Run 24-round dynamic scenarios with price changes (round 4), verified negative reviews (6), budget drops (8), new merchant entry (10), interest shifts (12), stock outage (16) and restock (20), plus proactive merchant promotions.</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <span class="step-num">3</span>
+              <div>
+                <strong>Benchmarks &amp; Catalog</strong>
+                <p class="muted">Inspect live catalog inventory, merchant reliability vs. claimed quality, and compare the trained Q-policy against <code>popular</code>, <code>personalized</code>, <code>fixed_diversity</code>, <code>no_planning</code>, and <code>no_belief_updates</code> across 12 held-out seeds.</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <span class="step-num">4</span>
+              <div>
+                <strong>Settings &amp; Fairness</strong>
+                <p class="muted">Connect a live Gemini, OpenAI-compatible, or Ollama model for Module 5 natural-language generation, or run completely credential-free using the built-in structured fallback agents. Monitor merchant Jain index and user feasibility coverage in real time.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Five-Module Architecture</h2>
+          <div class="module-cards">
+            <div class="module-mini">
+              <span class="badge badge-info">Module 1</span>
+              <h3>Graph Search &amp; Soft CSP</h3>
+              <p class="muted">Cached typed BFS retrieves candidate paths; branch-and-bound backtracking solves up to 3-item slates under hard budget, stock, region, allow-list, and repetition constraints.</p>
+            </div>
+            <div class="module-mini">
+              <span class="badge badge-info">Module 2</span>
+              <h3>A* Campaign Planning</h3>
+              <p class="muted">Memoized A* plans multi-step campaigns over 7 Boolean facts and replans dynamically on rejections, negative reviews, budget changes, fatigue, or new interests.</p>
+            </div>
+            <div class="module-mini">
+              <span class="badge badge-info">Module 3</span>
+              <h3>Reasoning under Uncertainty</h3>
+              <p class="muted">Discounted Beta beliefs model preferences, purchase propensity, merchant fulfillment reliability, reviewer credibility, and corroborated claim quality.</p>
+            </div>
+            <div class="module-mini">
+              <span class="badge badge-info">Module 4</span>
+              <h3>Sequential Q-Learning</h3>
+              <p class="muted">Tabular Q-learning selects ranking strategies (<code>popular</code>, <code>personalized</code>, <code>diverse</code>, <code>fair</code>, <code>explore</code>) from evolving observed state bins.</p>
+            </div>
+            <div class="module-mini">
+              <span class="badge badge-info">Module 5</span>
+              <h3>Multi-Agent Generative AI</h3>
+              <p class="muted">Coordinated Recommender, User Persona, Merchant, and Fairness agents translate natural language into constraints and produce explanations strictly grounded in Modules 1–4 outputs.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 6: DEDICATED GROUP MEMBERS & CONTRIBUTIONS -->
+    <section id="tab-team" class="tab-panel">
+      <div class="card">
+        <div class="card-top">
+          <div>
+            <h2>Group 13 — Members &amp; Contributions</h2>
+            <p class="muted">Module ownership and codebase responsibilities across the ten-member team.</p>
+          </div>
+          <span id="team-count-badge" class="badge badge-info">10 Members</span>
+        </div>
+        <div id="team-grid" class="team-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=4"></script>
+</body>
+</html>

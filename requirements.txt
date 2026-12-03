@@ -1,2 +1,4 @@
-# Runtime: Python >= 3.10. All project code and tests use the standard library.
-# No pip installation, model downloads, API keys or network access required.
+# Runtime: Python >= 3.10
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.0.0

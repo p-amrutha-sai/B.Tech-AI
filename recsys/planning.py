@@ -1,6 +1,7 @@
 """A* over symbolic campaign states, with monitored execution and replanning."""
-from dataclasses import dataclass, asdict
-from heapq import heappush, heappop
+from dataclasses import asdict, dataclass
+from functools import lru_cache
+from heapq import heappop, heappush
 from itertools import count
 
 
@@ -22,11 +23,12 @@ class Action:
     effects: tuple[str, ...]
     cost: float
 
-    def applicable(self, state: Facts):
+    def applicable(self, state: Facts) -> bool:
         return all(getattr(state, key) for key in self.requires) and any(
-            not getattr(state, key) for key in self.effects)
+            not getattr(state, key) for key in self.effects
+        )
 
-    def apply(self, state: Facts):
+    def apply(self, state: Facts) -> Facts:
         values = asdict(state)
         values.update({key: True for key in self.effects})
         return Facts(**values)
@@ -37,28 +39,26 @@ ACTIONS = (
     Action("lower_cost_alternative", ("known",), ("affordable",), 0.7),
     Action("wait", (), ("rested",), 0.6),
     Action("familiar", ("known", "affordable", "rested"), ("supported", "engaged"), 1.0),
-    Action("introduce_category", ("known", "supported", "affordable", "rested"),
-           ("introduced", "engaged"), 1.2),
+    Action("merchant_promotion", ("known", "affordable", "rested"), ("supported", "engaged"), 1.05),
+    Action("introduce_category", ("known", "supported", "affordable", "rested"), ("introduced", "engaged"), 1.2),
     Action("compare", ("known", "introduced", "affordable", "rested"), ("compared",), 0.9),
 )
 ACTION_MAP = {a.name: a for a in ACTIONS}
 
 
-def goal(state: Facts):
+def goal(state: Facts) -> bool:
     return all(asdict(state).values())
 
 
-def plan_campaign(initial: Facts) -> dict:
-    """Optimal in the small deterministic abstraction, not in the real world.
-
-    h=0.6*ceil(missing/2) is admissible: every action costs >=0.6 and
-    changes at most two false goal facts. Observations may invalidate effects.
-    """
-    def heuristic(state):
+@lru_cache(maxsize=None)
+def _plan_campaign_cached(initial: Facts) -> tuple[tuple[str, ...], float | None, int, str]:
+    """Memoized A* search over the small deterministic symbolic campaign space."""
+    def heuristic(state: Facts) -> float:
         missing = sum(not v for v in asdict(state).values())
         return 0.6 * ((missing + 1) // 2)
+
     serial = count()
-    frontier = [(heuristic(initial), 0.0, next(serial), initial, [])]
+    frontier = [(heuristic(initial), 0.0, next(serial), initial, ())]
     costs = {initial: 0.0}
     expanded = 0
     while frontier:
@@ -67,8 +67,7 @@ def plan_campaign(initial: Facts) -> dict:
             continue
         expanded += 1
         if goal(state):
-            return {"actions": sequence, "cost": round(cost, 3), "expanded": expanded,
-                    "initial": asdict(initial), "goal": "all seven campaign facts true"}
+            return sequence, round(cost, 3), expanded, "reached"
         for action in ACTIONS:
             if not action.applicable(state):
                 continue
@@ -76,20 +75,44 @@ def plan_campaign(initial: Facts) -> dict:
             next_cost = cost + action.cost
             if next_cost < costs.get(successor, float("inf")):
                 costs[successor] = next_cost
-                heappush(frontier, (next_cost + heuristic(successor), next_cost,
-                                    next(serial), successor, sequence + [action.name]))
-    return {"actions": [], "cost": None, "expanded": expanded, "status": "unreachable"}
+                heappush(
+                    frontier,
+                    (next_cost + heuristic(successor), next_cost, next(serial), successor, sequence + (action.name,)),
+                )
+    return (), None, expanded, "unreachable"
+
+
+def plan_campaign(initial: Facts) -> dict:
+    """Optimal in the small deterministic abstraction, not in the real world.
+
+    h = 0.6 * ceil(missing / 2) is admissible: every action costs >= 0.6 and
+    changes at most two false goal facts. Observations may invalidate effects.
+    """
+    actions, cost, expanded, status = _plan_campaign_cached(initial)
+    result = {
+        "actions": list(actions),
+        "cost": cost,
+        "expanded": expanded,
+        "initial": asdict(initial),
+        "goal": "all seven campaign facts true",
+    }
+    if status != "reached":
+        result["status"] = status
+    return result
 
 
 class CampaignController:
-    def __init__(self):
-        self.facts = {}
-        self.pending = {}
-        self.snapshots = {}
-        self.replans = []
-        self.last_trace = {}
+    """Monitors user signals and replans when preconditions or beliefs change."""
 
-    def next_action(self, user, fatigue=False):
+    def __init__(self):
+        self.facts: dict[str, Facts] = {}
+        self.pending: dict[str, list[str]] = {}
+        self.snapshots: dict[str, tuple[float, str]] = {}
+        self.replans: list[dict] = []
+        self.last_trace: dict[str, dict] = {}
+        self.cooldowns: dict[str, int] = {}
+
+    def next_action(self, user, fatigue: bool = False, promotion_available: bool = False) -> str:
         state = self.facts.get(user.id, Facts())
         previous = self.snapshots.get(user.id)
         reasons = []
@@ -106,9 +129,12 @@ class CampaignController:
             state = Facts(**{**asdict(state), "rested": False})
             reasons.append("fatigue")
         if goal(state):
-            # Begin another campaign while retaining clarified preferences.
-            state = Facts(known=state.known)
-            reasons.append("campaign_complete")
+            # Campaign complete: maintain steady-state engagement until real feedback
+            # (budget_change, new_interest, reject, fatigue) triggers a new plan.
+            self.facts[user.id] = state
+            self.pending[user.id] = []
+            self.snapshots[user.id] = (user.budget, user.declared_category)
+            return "merchant_promotion" if promotion_available else "familiar"
         pending = self.pending.get(user.id, [])
         if pending and not ACTION_MAP[pending[0]].applicable(state):
             reasons.append("precondition_changed")
@@ -119,15 +145,31 @@ class CampaignController:
             trace["user"] = user.id
             self.last_trace[user.id] = trace
             self.replans.append(trace)
+        # During cooldown after an unsuccessful exploration/comparison, serve a familiar step
+        # without wiping the planned sequence.
+        action_name = pending[0] if pending else "wait"
+        if self.cooldowns.get(user.id, 0) > 0 and action_name in {"introduce_category", "compare"}:
+            self.cooldowns[user.id] -= 1
+            action_name = "familiar"
+        elif action_name == "familiar" and promotion_available:
+            action_name = "merchant_promotion"
         self.facts[user.id] = state
         self.pending[user.id] = pending
         self.snapshots[user.id] = (user.budget, user.declared_category)
-        return pending[0] if pending else "wait"
+        return action_name
 
-    def observe(self, user_id, action_name, success):
+    def observe(self, user_id: str, action_name: str, success: bool) -> None:
         if success:
             self.facts[user_id] = ACTION_MAP[action_name].apply(self.facts[user_id])
-            self.pending[user_id] = self.pending[user_id][1:]
+            pending = self.pending.get(user_id, [])
+            if pending and pending[0] == action_name:
+                self.pending[user_id] = pending[1:]
+            elif pending and pending[0] == "familiar" and action_name == "merchant_promotion":
+                self.pending[user_id] = pending[1:]
         else:
             # Do not apply a planned effect when no engagement was observed.
-            self.pending[user_id] = []
+            if action_name in {"introduce_category", "compare"}:
+                # Cool down exploration for 2 turns before retrying instead of thrashing replans.
+                self.cooldowns[user_id] = 2
+            else:
+                self.pending[user_id] = []

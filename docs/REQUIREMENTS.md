@@ -1,29 +1,15 @@
-# Requirements and evidence
+# Requirements and Evidence Traceability
 
-The two supplied PDFs are source material for project requirements. The direct user request controls scope: finish all modules except Generative AI. The brief's Module 5 is therefore recorded as excluded, not silently counted as complete.
+All five mandatory modules from `AI project Guidelines.pdf` and `Group 13 - Recommendation.pdf` are implemented and integrated behind an interactive FastAPI web interface.
 
-| Requirement | Implementation and demonstration evidence |
+| Requirement | Implementation & Verification Evidence |
 |---|---|
-| Users, items, merchants, categories, reviews, interactions | `models.py`; typed nodes and historical edges in `search.py` |
-| Relevant and alternative products, category paths | Breadth-first search up to four edges; saved `decision.paths` |
-| Mandatory vs platform objectives | Hard budget/stock/region/allow-list/repetition filters; explicit soft coverage penalties |
-| Explain incompatible objectives | `SlateResult.status`, `explanations` and `rejected`; budget-1 CLI example |
-| Multi-step campaigns | A* state-space planner; ask, familiar, introduce, compare, lower-cost and wait actions |
-| Preconditions and expected effects | `Facts`, `Action.requires` and `Action.effects`; failed effects remain false |
-| Replan after rejection, changed budget, bad review or interest change | `CampaignController` monitoring; demo `decision.plan.reasons` and scenario events |
-| Preferences and purchase probability | Discounted category-level Beta evidence and purchase propensity in `uncertainty.py` |
-| Merchant/review/information reliability | Separate fulfillment, reviewer and claim-credibility beliefs |
-| Click curiosity, gifts, ambiguous silence, small samples | Fractional click evidence, gift discounts, attention-aware silence, nontrivial priors and round-wise decay |
-| Sequential learned policy | Q-learning over five slate-ranking strategies, delayed rewards and terminal dropout |
-| Evolving state | Observed preference/uncertainty, satisfaction, budget, repetition, merchant imbalance, popularity concentration, campaign intent |
-| Compare fixed approaches | Popular-only, highest predicted purchase probability and fixed-diversity baselines |
-| Long-term effects | 24 rounds; satisfaction, retention, category entropy, repetition, HHI, merchant exposure and cumulative rewards |
-| Integrated pipeline | `Platform.recommend`, `Platform.observe`, `Simulator.run`; full trace in `results/demo.json` |
-| User/merchant dynamics | Programmed simulator responses, purchases/reviews, offers, product description versions, stock and new products |
-| Reproducible code | Standard-library-only runtime, included fixture/Q-table, documented seeds, `run_all.py`, correctness tests |
-| Report, README, demo | `README.md`, `FINAL_REPORT.pdf`/`.md`, `EVALUATION_GUIDE.md`, saved outputs |
-| Research adaptation | `ACKNOWLEDGMENTS.md` and report explain adopted ideas and differences from primary sources |
-| Contribution disclosure | `CONTRIBUTIONS.md` accurately separates delivered assistance from unknown individual human work |
-| Generative AI | Excluded by the user's request; no LLM agents, generated-language interfaces or model calls |
-
-All code modules are complete within the documented synthetic formulation. External validation with real shoppers, production deployment and a web interface are outside this implementation. A CLI is expressly acceptable in the course guidelines.
+| Users, items, merchants, categories, reviews, interactions | `recsys/models.py`; typed nodes and interaction edges in `recsys/search.py` |
+| Relevant & alternative products, recommendation paths | Cached `RecommendationGraph` BFS up to 4 edges; saved `paths` inspected in UI and API |
+| Mandatory vs. soft platform objectives & infeasibility explanation | Hard filters (`budget`, `stock`, `region`, `allowed_categories`, `max_recent_repeats`, `total_budget`) + branch-and-bound soft coverage penalties in `solve_slate`; `rejected` counts and `explanations` |
+| Multi-step campaigns with preconditions, effects & replanning | Memoized A* over 7 Boolean `Facts` (`ask_preference`, `lower_cost_alternative`, `wait`, `familiar`, `merchant_promotion`, `introduce_category`, `compare`) + `CampaignController` |
+| Probabilistic preferences, purchase probability & reliability | Discounted `BetaBelief` models in `recsys/uncertainty.py`, accounting for fractional clicks, discounted gifts, attention-aware silence, verified reviews, and corroborated claim quality |
+| Sequential RL policy vs. fixed baselines & long-term effects | Tabular `QPolicy` in `recsys/rl.py` compared against `popular`, `personalized`, `fixed_diversity`, `no_planning`, and `no_belief_updates` over 24 rounds across 12 held-out seeds |
+| Multi-agent Generative AI & grounded NL interaction | `recsys/genai.py`: `RecommenderAgent`, `UserAgentPersona`, `MerchantAgent`, `FairnessAgent`, and `PlatformCoordinatorAgent` using hybrid LLM adapter (`gemini`/`openai`/`ollama`/`structured_fallback`); LLM never bypasses Modules 1–4 item selection |
+| Interactive Frontend (replaces CLI) | `app.py`, `recsys/api.py`, and `frontend/` (`index.html`, `styles.css`, `app.js`) |
+| Reproducibility & automated tests | `python -m unittest discover -s tests -v`, `python run_all.py`, `results/evaluation.json`, `results/summary.md` |

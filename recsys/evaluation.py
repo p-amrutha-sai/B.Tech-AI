@@ -1,4 +1,5 @@
 """Frozen-policy held-out evaluations and seed-level paired uncertainty."""
+from collections import Counter
 from pathlib import Path
 import csv
 import json
@@ -46,7 +47,7 @@ def evaluate(policy_path, output, seeds=range(100, 112), rounds=24, progress=Non
             metrics["policy"] = name
             rows.append(metrics)
             learning_curves.extend({**point, "policy": name, "seed": seed} for point in simulator.round_metrics)
-            event_counts[f"{name}:{seed}"] = dict(__import__('collections').Counter(e["kind"] for e in simulator.events))
+            event_counts[f"{name}:{seed}"] = dict(Counter(e["kind"] for e in simulator.events))
     numeric = [k for k,v in rows[0].items() if isinstance(v, (int, float)) and k != "seed"]
     aggregate = {name: {metric: confidence([row[metric] for row in rows if row["policy"] == name])
                         for metric in numeric} for name in VARIANTS}

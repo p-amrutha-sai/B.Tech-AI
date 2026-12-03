@@ -6,14 +6,15 @@ import random
 import tempfile
 import unittest
 
-from recsys.models import load_catalog, Interaction
-from recsys.search import RecommendationGraph, Constraints, solve_slate, hard_reasons
+from recsys.models import load_catalog, Interaction, Item, Merchant
+from recsys.search import RecommendationGraph, Constraints, solve_slate, hard_reasons, select_pool
 from recsys.planning import Facts, ACTION_MAP, plan_campaign, goal, CampaignController
 from recsys.uncertainty import BetaBelief, BeliefModel
 from recsys.rl import QPolicy, encode_state
 from recsys.platform import Platform
 from recsys.simulation import Simulator, train_policy
 from recsys.evaluation import evaluate
+from recsys.genai import FairnessAgent, LLMClient, LLMConfig, PlatformCoordinatorAgent, RecommenderAgent
 
 
 class SearchTests(unittest.TestCase):
@@ -254,6 +255,113 @@ class IntegrationTests(unittest.TestCase):
             expected = any(simulator.catalog.items[e['item']].category != decision['favorite_category']
                            for e in row['observations'] if e['kind'] in {'click','like','purchase'})
             self.assertEqual(expected,row['observed_effect_success'])
+
+    def test_select_pool_preserves_low_exposure_merchants_within_limit(self):
+        catalog = load_catalog()
+        catalog.merchants["m5"] = Merchant("m5", "Newcomer")
+        for m in catalog.merchants.values():
+            if m.id != "m5":
+                m.exposure = 50
+        low_item = Item("new_m5", "Low exposure book", "books", "m5", 10.0, 20, ["north", "south"], 0, 0.85)
+        catalog.items[low_item.id] = low_item
+        items = list(catalog.items.values())
+        scores = {i.id: (0.1 if i.id == low_item.id else 1.0 + 0.01 * idx) for idx, i in enumerate(items)}
+        pool = select_pool(items, scores, catalog, limit=12)
+        self.assertLessEqual(len(pool), 12)
+        self.assertIn(low_item.id, {i.id for i in pool})
+
+    def test_corroborated_quality_influences_purchase_probability(self):
+        catalog = load_catalog()
+        model = BeliefModel(catalog)
+        user = catalog.users["u0"]
+        item = catalog.items["i000"]
+        uncorroborated = model.predict(user, item)["purchase_probability"]
+        # Corroborate high claim accuracy through verified fulfilled reviews.
+        for r in range(3):
+            model.observe(Interaction("u0", item.id, "review", r, item.claimed_quality, True, fulfilled=True), item)
+        corroborated = model.predict(user, item)["purchase_probability"]
+        self.assertGreater(corroborated, uncorroborated)
+
+
+class GenAITests(unittest.TestCase):
+    def setUp(self):
+        self.catalog = load_catalog()
+        self.platform = Platform(self.catalog)
+        self.coordinator = PlatformCoordinatorAgent(LLMClient(LLMConfig(mode="offline")))
+
+    def test_nl_parser_extracts_constraints_and_strategy(self):
+        user = self.catalog.users["u0"]
+        parsed = self.coordinator.recommender.parse_user_message(
+            "Only books and tech under 22 with total budget 40 for diverse variety",
+            user,
+            self.catalog,
+        )
+        self.assertEqual(parsed["budget"], 22.0)
+        self.assertEqual(parsed["total_budget"], 40.0)
+        self.assertEqual(parsed["allowed_categories"], ["books", "tech"])
+        self.assertEqual(parsed["strategy_hint"], "diverse")
+
+    def test_grounded_explanation_never_invents_items(self):
+        user = self.catalog.users["u0"]
+        out = self.coordinator.handle_chat_turn(
+            self.platform, user, "Recommend tech or books under 30"
+        )
+        items = out["decision"]["items"]
+        self.assertTrue(items)
+        self.assertEqual(set(out["explanation"]["item_explanations"].keys()), set(items))
+
+    def test_fairness_agent_detects_merchant_imbalance(self):
+        self.catalog.merchants["m0"].exposure = 100
+        audit = FairnessAgent(LLMClient(LLMConfig(mode="offline"))).audit(self.catalog)
+        self.assertEqual(audit["status"], "imbalanced")
+        self.assertLess(audit["merchant_jain"], 0.5)
+        self.assertIn("m1", audit["underexposed_merchants"])
+
+    def test_feedback_turn_updates_beliefs_and_satisfaction(self):
+        user = self.catalog.users["u0"]
+        before_sat = user.satisfaction
+        res = self.coordinator.handle_feedback_turn(self.platform, user, "i000", "purchase", round_no=1)
+        self.assertGreater(res["user_satisfaction"], before_sat)
+        self.assertGreater(res["beliefs"]["books"]["mean"], 0.6)
+
+
+class APITests(unittest.TestCase):
+    def test_fastapi_endpoints(self):
+        from fastapi.testclient import TestClient
+        from recsys.api import app
+
+        client = TestClient(app)
+        self.assertEqual(client.get("/").status_code, 200)
+        state_res = client.get("/api/state")
+        self.assertEqual(state_res.status_code, 200)
+        self.assertIn("users", state_res.json())
+
+        team_res = client.get("/api/team")
+        self.assertEqual(team_res.status_code, 200)
+        self.assertEqual(len(team_res.json()["members"]), 10)
+
+        patch_res = client.patch("/api/user/u0", json={"budget": 35, "region": "north"})
+        self.assertEqual(patch_res.status_code, 200)
+
+        chat_res = client.post("/api/chat", json={"user_id": "u0", "message": "Recommend diverse books under 30"})
+        self.assertEqual(chat_res.status_code, 200)
+        chat_data = chat_res.json()
+        self.assertTrue(chat_data["decision"]["items"])
+
+        first_item = chat_data["decision"]["items"][0]
+        fb_res = client.post("/api/feedback", json={"user_id": "u0", "item_id": first_item, "kind": "like"})
+        self.assertEqual(fb_res.status_code, 200)
+
+        self.assertEqual(client.post("/api/arena/init", json={"seed": 42}).status_code, 200)
+        step_res = client.post("/api/arena/step")
+        self.assertEqual(step_res.status_code, 200)
+        self.assertEqual(step_res.json()["round"], 1)
+
+        cfg_res = client.post("/api/llm/config", json={"mode": "offline"})
+        self.assertEqual(cfg_res.status_code, 200)
+        self.assertEqual(cfg_res.json()["llm_status"]["active_provider"], "structured_fallback")
+        self.assertTrue(client.post("/api/llm/test").json()["ok"])
+        self.assertEqual(client.post("/api/reset").status_code, 200)
 
 
 if __name__ == "__main__":

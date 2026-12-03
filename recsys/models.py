@@ -16,6 +16,7 @@ class Item:
     popularity: int = 0
     claimed_quality: float = 0.8
     description_version: int = 1
+    promo_label: str = ""
 
 
 @dataclass
@@ -39,6 +40,8 @@ class User:
     active: bool = True
     last_feedback: str = "none"
     turns: int = 0
+    decision_style: str = "balanced"
+    exploration_willingness: float = 0.5
 
 
 @dataclass
