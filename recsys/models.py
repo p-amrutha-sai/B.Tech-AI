@@ -33,6 +33,7 @@ class User:
     budget: float
     region: str
     declared_category: str
+    name: str = ""
     allowed_categories: list[str] = field(default_factory=list)
     recent: list[str] = field(default_factory=list)
     recent_categories: list[str] = field(default_factory=list)

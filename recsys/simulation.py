@@ -96,7 +96,7 @@ class Simulator:
             self.catalog.users["u0"].budget = 12.0
             self.log_event(round_no, "budget_change", user="u0", budget=12.0)
         if round_no == 10:
-            self.catalog.merchants["m5"] = Merchant("m5", "New independent merchant")
+            self.catalog.merchants["m5"] = Merchant("m5", "Verde Market")
             self.hidden_quality["m5"] = 0.85
             self.platform.beliefs.new_merchant("m5")
             for n, category in enumerate(cats):

@@ -1,4 +1,129 @@
 let appState = null;
+const customSelectRegistry = new Map();
+
+const SHOPPER_NAMES = {
+  u0: "Aarav",
+  u1: "Diya",
+  u2: "Rohan",
+  u3: "Meera",
+  u4: "Kabir",
+  u5: "Ananya",
+};
+const MERCHANT_NAMES = {
+  m0: "Beacon Bazaar",
+  m1: "Northstar Goods",
+  m2: "Crestline Supply",
+  m3: "Harbor Craft",
+  m4: "Summit Depot",
+  m5: "Verde Market",
+};
+
+function shopperName(uid) {
+  return appState?.users?.[uid]?.name || SHOPPER_NAMES[uid] || uid;
+}
+
+function merchantName(mid) {
+  const raw = appState?.merchants?.[mid]?.name;
+  if (raw && !/^Synthetic seller\s*\d+$/i.test(raw) && raw !== "New independent merchant") {
+    return raw;
+  }
+  return MERCHANT_NAMES[mid] || raw || mid;
+}
+
+function syncCustomSelect(selectEl) {
+  const entry = customSelectRegistry.get(selectEl);
+  if (!entry) return;
+  const { labelEl, menuEl, wrapper } = entry;
+  const options = Array.from(selectEl.options);
+  const currentVal = selectEl.value;
+  const selectedOpt = options.find((o) => o.value === currentVal) || options[0];
+  labelEl.textContent = selectedOpt ? selectedOpt.textContent : "";
+
+  menuEl.innerHTML = options
+    .map((opt) => {
+      const isSelected = opt.value === (selectedOpt ? selectedOpt.value : "");
+      return `
+        <button type="button" class="custom-select-option ${isSelected ? "selected" : ""}" data-value="${escapeHtml(opt.value)}" role="option" aria-selected="${isSelected}">
+          <span>${escapeHtml(opt.textContent)}</span>
+          <span class="custom-select-check" aria-hidden="true">✓</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  menuEl.querySelectorAll(".custom-select-option").forEach((optBtn) => {
+    optBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const nextVal = optBtn.dataset.value;
+      const changed = selectEl.value !== nextVal;
+      selectEl.value = nextVal;
+      wrapper.classList.remove("open");
+      syncCustomSelect(selectEl);
+      if (changed) {
+        selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+  });
+}
+
+function syncAllCustomSelects() {
+  customSelectRegistry.forEach((_, selectEl) => syncCustomSelect(selectEl));
+}
+
+function enhanceSelects() {
+  document.querySelectorAll("select").forEach((selectEl) => {
+    if (customSelectRegistry.has(selectEl)) return;
+    selectEl.classList.add("native-select-hidden");
+    const wrapper = document.createElement("div");
+    wrapper.className = "custom-select";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "custom-select-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.innerHTML = `
+      <span class="custom-select-label"></span>
+      <svg class="custom-select-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/>
+      </svg>
+    `;
+
+    const menuEl = document.createElement("div");
+    menuEl.className = "custom-select-menu";
+    menuEl.setAttribute("role", "listbox");
+
+    selectEl.parentNode.insertBefore(wrapper, selectEl.nextSibling);
+    wrapper.appendChild(trigger);
+    wrapper.appendChild(menuEl);
+
+    const labelEl = trigger.querySelector(".custom-select-label");
+    customSelectRegistry.set(selectEl, { wrapper, trigger, labelEl, menuEl });
+
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wasOpen = wrapper.classList.contains("open");
+      document.querySelectorAll(".custom-select.open").forEach((el) => el.classList.remove("open"));
+      if (!wasOpen) {
+        syncCustomSelect(selectEl);
+        wrapper.classList.add("open");
+      }
+    });
+
+    const observer = new MutationObserver(() => syncCustomSelect(selectEl));
+    observer.observe(selectEl, { childList: true });
+    selectEl.addEventListener("change", () => syncCustomSelect(selectEl));
+    syncCustomSelect(selectEl);
+  });
+
+  document.addEventListener("click", () => {
+    document.querySelectorAll(".custom-select.open").forEach((el) => el.classList.remove("open"));
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".custom-select.open").forEach((el) => el.classList.remove("open"));
+    }
+  });
+}
 
 async function api(url, options = {}) {
   const res = await fetch(url, {
@@ -57,7 +182,7 @@ function renderUserControls() {
   select.innerHTML = Object.keys(appState.users)
     .map((uid) => {
       const u = appState.users[uid];
-      return `<option value="${uid}">${uid} · ${u.declared_category} (Budget ${u.budget}, ${u.region})</option>`;
+      return `<option value="${uid}">${escapeHtml(shopperName(uid))} · ${u.declared_category} (Budget ${u.budget}, ${u.region})</option>`;
     })
     .join("");
   select.value = appState.users[current] ? current : "u0";
@@ -93,7 +218,7 @@ function syncActiveUserSidebar() {
     <div class="persona-stats">
       <span>Budget: <strong>${user.budget}</strong></span>
       <span>Region: <strong>${escapeHtml(user.region)}</strong></span>
-      <span>Sat: <strong>${(user.satisfaction * 100).toFixed(0)}%</strong></span>
+      <span>Satisfaction: <strong>${(user.satisfaction * 100).toFixed(0)}%</strong></span>
     </div>
   `;
 
@@ -101,10 +226,11 @@ function syncActiveUserSidebar() {
     .map((cat) => {
       const b = user.beliefs[cat];
       const pct = Math.round(b.mean * 100);
+      const label = cat.charAt(0).toUpperCase() + cat.slice(1);
       return `
         <div class="bar-row">
           <div class="bar-label">
-            <span>${escapeHtml(cat)}</span>
+            <span>${escapeHtml(label)}</span>
             <span>${pct}%</span>
           </div>
           <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
@@ -112,24 +238,62 @@ function syncActiveUserSidebar() {
       `;
     })
     .join("");
+  syncAllCustomSelects();
+}
+
+function shopperReasonText(item, rawExp, favorite, budget, isLiveLlm) {
+  if (isLiveLlm && rawExp && !rawExp.includes("Graph path:")) {
+    return rawExp;
+  }
+  const base =
+    item.category === favorite
+      ? `Matches your interest in ${item.category} within your ${budget.toFixed(0)} budget.`
+      : `Adds fresh ${item.category} variety within your ${budget.toFixed(0)} budget.`;
+  return item.promo_label ? `${base} Includes ${item.promo_label}.` : base;
 }
 
 function renderChatResult(data) {
   const dec = data.decision;
   const exp = data.explanation;
+  const uid = document.getElementById("chat-user-select").value;
+  const user = appState.users[uid];
+  const isLiveLlm = exp.generation_mode && exp.generation_mode !== "structured_fallback";
 
   const clarHtml = exp.clarification_question
-    ? `<div class="clarification-box"><strong>Clarification:</strong> ${escapeHtml(exp.clarification_question)}</div>`
+    ? `<div class="clarification-box"><strong>Quick question:</strong> ${escapeHtml(exp.clarification_question)}</div>`
     : "";
+
+  let summaryTitle = "Top picks for you";
+  let summaryBody = `Showing ${dec.items.length} available options deliverable to ${user.region} within your ${user.budget.toFixed(0)} budget.`;
+  if (isLiveLlm) {
+    summaryTitle = exp.headline;
+    summaryBody = exp.overall_reasoning;
+  } else if (dec.status === "information_action") {
+    summaryTitle = dec.intent === "ask_preference" ? "Let's narrow it down" : "Taking a quick breather";
+    summaryBody = "Tell us a category or price limit you'd like to explore next.";
+  } else if (!dec.items.length) {
+    summaryTitle = "No products match these filters";
+    summaryBody = `Nothing currently fits a ${user.budget.toFixed(0)} budget in ${user.region}. Try adjusting your budget or categories.`;
+  } else {
+    const strategyTag = {
+      popular: "popular favorites",
+      personalized: "your best matches",
+      diverse: "a balanced mix across categories",
+      fair: "a mix highlighting smaller sellers",
+      explore: "new discoveries to explore",
+    }[dec.strategy] || "tailored picks";
+    summaryTitle = `Top ${dec.items.length} picks for you`;
+    summaryBody = `Curated as ${strategyTag}, deliverable to ${user.region} under ${user.budget.toFixed(0)}.`;
+  }
 
   const area = document.getElementById("chat-response-area");
   area.style.display = "block";
   area.innerHTML = `
-    <div class="card-top" style="margin-bottom:8px">
-      <h2>${escapeHtml(exp.headline)}</h2>
-      <span class="badge ${badgeClassForStatus(dec.status)}">${escapeHtml(dec.strategy)}</span>
+    <div class="card-top" style="margin-bottom:6px">
+      <h2>${escapeHtml(summaryTitle)}</h2>
+      <span id="chat-feedback-note" class="badge badge-neutral" style="display:none"></span>
     </div>
-    <p class="muted">${escapeHtml(exp.overall_reasoning)}</p>
+    <p class="muted">${escapeHtml(summaryBody)}</p>
     ${clarHtml}
   `;
 
@@ -138,27 +302,28 @@ function renderChatResult(data) {
     cardsWrap.innerHTML = "";
   } else {
     const itemsById = Object.fromEntries(appState.items.map((i) => [i.id, i]));
+    const favorite = dec.favorite_category || user.declared_category;
     cardsWrap.innerHTML = dec.items
       .map((iid) => {
         const item = itemsById[iid];
-        const pred = dec.predictions[iid] || {};
-        const itemExp = exp.item_explanations[iid] || "";
+        const sellerName = merchantName(item.merchant);
+        const cleanTitle = item.name.replace(/\s*-\s*seller\s*\d+$/i, "");
+        const reason = shopperReasonText(item, exp.item_explanations[iid], favorite, user.budget, isLiveLlm);
         const promoTag = item.promo_label
           ? `<span class="badge badge-warn">${escapeHtml(item.promo_label)}</span>`
           : "";
         return `
           <article class="item-card">
-            <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(item.merchant)}</div>
+            <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(sellerName)}</div>
             <div class="item-head">
-              <div class="item-title">${escapeHtml(item.name)}</div>
+              <div class="item-title">${escapeHtml(cleanTitle)}</div>
               <div class="item-price">${item.price.toFixed(2)}</div>
             </div>
             <div class="item-sub">
-              <span>${((pred.purchase_probability || 0) * 100).toFixed(0)}% match</span>·
               <span>${item.stock} in stock</span>
               ${promoTag}
             </div>
-            <p class="item-explain">${escapeHtml(itemExp)}</p>
+            <p class="item-explain">${escapeHtml(reason)}</p>
 
             <div class="fb-bar">
               <button class="btn btn-sm btn-primary" onclick="sendFeedback('${iid}','purchase')">Buy</button>
@@ -179,42 +344,90 @@ function renderChatResult(data) {
       .join("");
   }
 
+  // Populate the dedicated AI Trace tab with technical pipeline diagnostics.
+  const renderChain = (steps) =>
+    `<div class="step-chain">${steps
+      .map((s) => `<span class="step-pill">${escapeHtml(s)}</span>`)
+      .join('<span class="step-sep">/</span>')}</div>`;
+
   const slate = dec.slate || {};
   const plan = dec.plan || {};
   const rej = Object.entries(slate.rejected || {})
     .map(([k, v]) => `${escapeHtml(k)}: ${v}`)
     .join(", ") || "none";
   const pathList = Object.entries(dec.paths || {})
-    .map(([id, p]) => `${escapeHtml(id)}: ${escapeHtml(p.join(" → "))}`)
-    .join("<br/>");
+    .map(([id, p]) => `<div style="margin-bottom:6px"><code>${escapeHtml(id)}</code>${renderChain(p)}</div>`)
+    .join("");
+  const beliefRows = dec.items
+    .map((iid) => {
+      const p = dec.predictions[iid] || {};
+      return `
+        <tr>
+          <td><code>${escapeHtml(iid)}</code></td>
+          <td>${((p.purchase_probability || 0) * 100).toFixed(1)}%</td>
+          <td>${(p.preference || 0).toFixed(3)} ± ${(p.uncertainty || 0).toFixed(3)}</td>
+          <td>${(p.reliability || 0).toFixed(3)}</td>
+          <td>${(p.quality || 0).toFixed(3)}</td>
+        </tr>
+      `;
+    })
+    .join("");
 
-  const drawer = document.getElementById("inspector-drawer");
-  drawer.style.display = "block";
-  document.getElementById("inspector-content").innerHTML = `
-    <div>
-      <h3 class="section-title">Search &amp; CSP</h3>
+  const traceBadge = document.getElementById("trace-status-badge");
+  traceBadge.textContent = `${dec.status} · ${dec.strategy}`;
+  traceBadge.className = `badge ${badgeClassForStatus(dec.status)}`;
+
+  const cleanLog = (line) =>
+    String(line)
+      .replace(/\s*->\s*/g, " · ")
+      .replace(/Modules 1-4 pipeline:/i, "Pipeline:");
+
+  const inspector = document.getElementById("inspector-content");
+  inspector.className = "inspector-grid";
+  inspector.innerHTML = `
+    <div class="trace-panel">
+      <h3 class="section-title">Graph Search &amp; Soft CSP</h3>
       <dl class="kv-list">
         <dt>Status</dt><dd>${escapeHtml(dec.status)}</dd>
-        <dt>Pool / Checked</dt><dd>${slate.pool_size ?? 0} / ${slate.explored ?? 0}</dd>
-        <dt>Filtered</dt><dd>${rej}</dd>
-        <dt>Paths</dt><dd>${pathList || "—"}</dd>
+        <dt>Pool / Explored</dt><dd>${slate.pool_size ?? 0} / ${slate.explored ?? 0}</dd>
+        <dt>Hard Filtered</dt><dd>${rej}</dd>
+        <dt>Soft Trade-offs</dt><dd>${(slate.explanations || []).join("; ") || "All targets satisfied"}</dd>
+        <dt>Graph Paths</dt><dd>${pathList || "—"}</dd>
       </dl>
     </div>
-    <div>
-      <h3 class="section-title">A* Plan &amp; Q-Policy</h3>
+    <div class="trace-panel">
+      <h3 class="section-title">Campaign Plan &amp; RL Policy</h3>
       <dl class="kv-list">
-        <dt>Intent</dt><dd>${escapeHtml(dec.intent)}</dd>
-        <dt>Sequence</dt><dd>${escapeHtml((plan.actions || []).join(" → ") || dec.intent)}</dd>
-        <dt>State</dt><dd><code>${escapeHtml(dec.state)}</code></dd>
-        <dt>Strategy</dt><dd>${escapeHtml(dec.strategy)}</dd>
+        <dt>Campaign Intent</dt><dd>${escapeHtml(dec.intent)}</dd>
+        <dt>Plan Sequence</dt><dd>${renderChain((plan.actions && plan.actions.length) ? plan.actions : [dec.intent])}</dd>
+        <dt>Replan Reasons</dt><dd>${escapeHtml((plan.reasons || []).join(", ") || "steady_state")}</dd>
+        <dt>RL State Key</dt><dd><code>${escapeHtml(dec.state)}</code></dd>
+        <dt>Chosen Strategy</dt><dd>${escapeHtml(dec.strategy)}</dd>
       </dl>
     </div>
-    <div>
-      <h3 class="section-title">Agent Coordination</h3>
-      <ul style="margin:0;padding-left:16px;color:var(--text-secondary)">
-        ${(data.coordination_log || []).map((l) => `<li>${escapeHtml(l)}</li>`).join("")}
+    <div class="trace-panel">
+      <h3 class="section-title">Multi-Agent Coordination</h3>
+      <dl class="kv-list">
+        <dt>Parser Mode</dt><dd>${escapeHtml(data.parsed_request?.parser_mode || "—")}</dd>
+        <dt>Gen Mode</dt><dd>${escapeHtml(exp.generation_mode || "—")}</dd>
+      </dl>
+      <ul style="margin:10px 0 0;padding-left:16px;color:var(--text-secondary)">
+        ${(data.coordination_log || []).map((l) => `<li>${escapeHtml(cleanLog(l))}</li>`).join("")}
       </ul>
     </div>
+    ${
+      dec.items.length
+        ? `<div class="trace-panel wide">
+            <h3 class="section-title">Bayesian Preference &amp; Trust Estimates</h3>
+            <div class="table-wrap" style="margin-top:6px">
+              <table>
+                <thead><tr><th>Item</th><th>Est. Purchase</th><th>Preference Mean ± Std</th><th>Merchant Rel</th><th>Claim Quality</th></tr></thead>
+                <tbody>${beliefRows}</tbody>
+              </table>
+            </div>
+          </div>`
+        : ""
+    }
   `;
 }
 
@@ -230,11 +443,12 @@ async function sendFeedback(itemId, kind, gift = false, rating = null) {
     syncActiveUserSidebar();
     renderCatalogTable();
     renderFairnessAudit();
-    const note = res.merchant_report.actions.length ? ` · ${res.merchant_report.summary}` : "";
-    document.getElementById("chat-response-area").insertAdjacentHTML(
-      "beforeend",
-      `<p class="muted" style="margin-top:8px">Feedback saved: <strong>${kind}</strong> on <code>${itemId}</code> (satisfaction ${(res.user_satisfaction * 100).toFixed(0)}%${escapeHtml(note)}).</p>`
-    );
+    const noteEl = document.getElementById("chat-feedback-note");
+    if (noteEl) {
+      noteEl.style.display = "inline-flex";
+      noteEl.className = "badge badge-success";
+      noteEl.textContent = `Saved ${kind} · Satisfaction ${(res.user_satisfaction * 100).toFixed(0)}%`;
+    }
   } catch (err) {
     alert(err.message);
   }
@@ -308,20 +522,20 @@ function renderTrajectoryChart(points) {
   const lastRound = points[points.length - 1].round;
   box.innerHTML = `
     <svg viewBox="0 0 ${w} ${h}" width="100%" height="225">
-      <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="#f3f4f6" />
-      <line x1="${padL}" y1="${midY}" x2="${w - padR}" y2="${midY}" stroke="#f3f4f6" />
-      <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#d1d5db" />
-      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#d1d5db" />
-      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" fill="#6b7280" font-size="10">100%</text>
-      <text x="${padL - 6}" y="${midY + 4}" text-anchor="end" fill="#6b7280" font-size="10">50%</text>
-      <text x="${padL - 6}" y="${h - padB + 3}" text-anchor="end" fill="#6b7280" font-size="10">0%</text>
-      <text x="${padL}" y="${h - 8}" fill="#6b7280" font-size="10">Round 0</text>
-      <text x="${w - padR}" y="${h - 8}" text-anchor="end" fill="#6b7280" font-size="10">Round ${lastRound}</text>
-      <path d="${pathFor("satisfaction")}" fill="none" stroke="#059669" stroke-width="2.4" />
-      <path d="${pathFor("retention")}" fill="none" stroke="#4f46e5" stroke-width="2" stroke-dasharray="5 3" />
+      <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="#efeae1" />
+      <line x1="${padL}" y1="${midY}" x2="${w - padR}" y2="${midY}" stroke="#efeae1" />
+      <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" stroke="#d4ccbd" />
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h - padB}" stroke="#d4ccbd" />
+      <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" fill="#78716c" font-size="10">100%</text>
+      <text x="${padL - 6}" y="${midY + 4}" text-anchor="end" fill="#78716c" font-size="10">50%</text>
+      <text x="${padL - 6}" y="${h - padB + 3}" text-anchor="end" fill="#78716c" font-size="10">0%</text>
+      <text x="${padL}" y="${h - 8}" fill="#78716c" font-size="10">Round 0</text>
+      <text x="${w - padR}" y="${h - 8}" text-anchor="end" fill="#78716c" font-size="10">Round ${lastRound}</text>
+      <path d="${pathFor("satisfaction")}" fill="none" stroke="#0f766e" stroke-width="2.4" />
+      <path d="${pathFor("retention")}" fill="none" stroke="#c2410c" stroke-width="2" stroke-dasharray="5 3" />
       <path d="${pathFor("merchant_jain")}" fill="none" stroke="#d97706" stroke-width="2" />
-      <text x="${padL}" y="16" fill="#059669" font-size="11" font-weight="600">● Satisfaction</text>
-      <text x="${padL + 100}" y="16" fill="#4f46e5" font-size="11" font-weight="600">-- Retention</text>
+      <text x="${padL}" y="16" fill="#0f766e" font-size="11" font-weight="600">● Satisfaction</text>
+      <text x="${padL + 100}" y="16" fill="#c2410c" font-size="11" font-weight="600">-- Retention</text>
       <text x="${padL + 195}" y="16" fill="#d97706" font-size="11" font-weight="600">● Merchant Jain</text>
     </svg>
   `;
@@ -343,10 +557,11 @@ function renderMerchantBars(exposures) {
       const x = pad + idx * barW + 10;
       const y = h - pad - barH;
       const bw = Math.max(18, barW - 20);
+      const label = merchantName(mid).split(/\s+/)[0];
       return `
-        <rect x="${x}" y="${y}" width="${bw}" height="${barH}" rx="6" fill="#4f46e5" />
-        <text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" fill="#111827" font-size="11" font-weight="600">${val}</text>
-        <text x="${x + bw / 2}" y="${h - 12}" text-anchor="middle" fill="#6b7280" font-size="11">${mid}</text>
+        <rect x="${x}" y="${y}" width="${bw}" height="${barH}" rx="6" fill="#0f766e" />
+        <text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" fill="#1c1917" font-size="11" font-weight="600">${val}</text>
+        <text x="${x + bw / 2}" y="${h - 12}" text-anchor="middle" fill="#78716c" font-size="11">${escapeHtml(label)}</text>
       `;
     })
     .join("");
@@ -375,11 +590,11 @@ function renderEvaluationPanel() {
           const x = pad + i * bw + 14;
           const barW = bw - 28;
           const y = h - pad - bh;
-          const fill = v === "learned" ? "#059669" : "#6366f1";
+          const fill = v === "learned" ? "#0f766e" : "#b45309";
           return `
             <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="6" fill="${fill}" />
-            <text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" fill="#111827" font-size="11" font-weight="600">${val.toFixed(4)}</text>
-            <text x="${x + barW / 2}" y="${h - 12}" text-anchor="middle" fill="#4b5563" font-size="11">${v}</text>
+            <text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" fill="#1c1917" font-size="11" font-weight="600">${val.toFixed(4)}</text>
+            <text x="${x + barW / 2}" y="${h - 12}" text-anchor="middle" fill="#57534e" font-size="11">${v}</text>
           `;
         })
         .join("")}
@@ -407,7 +622,10 @@ function renderCatalogFilters() {
   document.getElementById("cat-filter-category").innerHTML =
     `<option value="">All Categories</option>` + appState.categories.map((c) => `<option value="${c}">${c}</option>`).join("");
   document.getElementById("cat-filter-merchant").innerHTML =
-    `<option value="">All Merchants</option>` + Object.keys(appState.merchants).map((m) => `<option value="${m}">${m}</option>`).join("");
+    `<option value="">All Merchants</option>` +
+    Object.keys(appState.merchants)
+      .map((m) => `<option value="${m}">${escapeHtml(merchantName(m))}</option>`)
+      .join("");
 }
 
 function renderCatalogTable() {
@@ -428,9 +646,9 @@ function renderCatalogTable() {
             (i) => `
             <tr>
               <td><code>${escapeHtml(i.id)}</code></td>
-              <td>${escapeHtml(i.name)} ${i.promo_label ? `<span class="badge badge-warn">${escapeHtml(i.promo_label)}</span>` : ""}</td>
+              <td>${escapeHtml(i.name.replace(/\s*-\s*seller\s*\d+$/i, ""))} ${i.promo_label ? `<span class="badge badge-warn">${escapeHtml(i.promo_label)}</span>` : ""}</td>
               <td>${escapeHtml(i.category)}</td>
-              <td>${escapeHtml(i.merchant)}</td>
+              <td>${escapeHtml(merchantName(i.merchant))}</td>
               <td>${i.price.toFixed(2)}</td>
               <td>${i.stock}</td>
               <td>${i.regions.join(", ")}</td>
@@ -455,7 +673,7 @@ function renderFairnessAudit() {
   const userRows = Object.entries(audit.user_coverage)
     .map(
       ([uid, info]) =>
-        `<tr><td>${uid}</td><td>${info.budget}</td><td>${info.region}</td><td>${info.feasible_items}</td><td>${info.satisfaction}</td></tr>`
+        `<tr><td>${escapeHtml(shopperName(uid))}</td><td>${info.budget}</td><td>${info.region}</td><td>${info.feasible_items}</td><td>${info.satisfaction}</td></tr>`
     )
     .join("");
 
@@ -505,6 +723,7 @@ async function loadTeam() {
       `;
     })
     .join("");
+  syncAllCustomSelects();
 }
 
 async function loadInitialState() {
@@ -539,8 +758,13 @@ function bindEvents() {
     renderCatalogTable();
     renderFairnessAudit();
     document.getElementById("slate-cards").innerHTML = "";
-    document.getElementById("inspector-drawer").style.display = "none";
     document.getElementById("chat-response-area").style.display = "none";
+    const traceBadge = document.getElementById("trace-status-badge");
+    traceBadge.textContent = "Waiting for query";
+    traceBadge.className = "badge badge-neutral";
+    const inspector = document.getElementById("inspector-content");
+    inspector.className = "inspector-empty";
+    inspector.innerHTML = `<p class="muted">Run a search in the <strong>Recommend</strong> tab to view the underlying reasoning trace here.</p>`;
   });
 
   document.getElementById("btn-apply-user").addEventListener("click", async () => {
@@ -671,5 +895,6 @@ function bindEvents() {
 }
 
 setupTabs();
+enhanceSelects();
 bindEvents();
 loadInitialState();

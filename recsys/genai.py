@@ -378,58 +378,46 @@ class RecommenderAgent:
         predictions = decision.get("predictions", {})
         plan = decision.get("plan", {})
 
-        # Build deterministic grounded baseline first (also guarantees zero hallucinated items).
+        # Build concise, shopper-friendly grounded explanations (technical telemetry stays in decision.*).
         item_explanations: dict[str, str] = {}
         favorite = decision.get("favorite_category", user.declared_category)
         for item_id in items_ids:
             item = catalog.items[item_id]
             pred = predictions.get(item_id, {})
-            path_str = " -> ".join(paths.get(item_id, []))
-            role_note = (
-                f"matches your primary interest in {item.category}"
-                if item.category == favorite
-                else f"introduces {item.category} for cross-category {strategy} coverage"
-            )
+            if item.category == favorite:
+                reason = f"Matches your interest in {item.category} and fits within your {user.budget:.0f} budget."
+            else:
+                reason = f"Adds {item.category} variety from {catalog.merchants[item.merchant].name.lower()} within your budget."
             if item.promo_label:
-                role_note += f" (includes merchant offer: {item.promo_label})"
-            item_explanations[item_id] = (
-                f"{item.name} ({item.price:.2f}, {item.category}, {item.merchant}) {role_note}. "
-                f"Graph path: [{path_str}]. "
-                f"Estimated purchase prob: {pred.get('purchase_probability', 0.0):.2f}, "
-                f"preference belief: {pred.get('preference', 0.0):.2f} (+/-{pred.get('uncertainty', 0.0):.2f}), "
-                f"merchant reliability: {pred.get('reliability', 0.0):.2f}."
-            )
+                reason += f" Includes {item.promo_label}."
+            elif pred.get("reliability", 0.0) >= 0.7:
+                reason += " Backed by strong fulfillment reliability."
+            item_explanations[item_id] = reason
 
         if status == "information_action":
             headline = (
-                "Clarifying preferences before recommending"
+                "Quick question before recommending"
                 if intent == "ask_preference"
-                else "Taking a brief rest turn to relieve category fatigue"
+                else "Taking a brief pause to keep suggestions fresh"
             )
-            overall = (
-                f"A* planner selected `{intent}` (reasons: {', '.join(plan.get('reasons', ['policy']))}). "
-                f"Current satisfaction is {user.satisfaction:.2f}; no products were pushed this turn."
-            )
+            overall = "Share what category or price range you prefer, or ask directly for items."
         elif not items_ids:
-            headline = "No items satisfied all mandatory user constraints"
-            top_reasons = ", ".join(f"{k}: {v}" for k, v in sorted(rejected.items(), key=lambda x: -x[1])[:4])
+            headline = "No products match all current filters"
             overall = (
-                f"Hard constraints (budget <= {user.budget:.2f}, region={user.region}, stock > 0"
-                f"{', allowed=' + ','.join(user.allowed_categories) if user.allowed_categories else ''}) "
-                f"filtered out all candidates ({top_reasons}). Hard constraints are never relaxed."
+                f"Nothing available fits your budget of {user.budget:.0f} in {user.region}"
+                f"{' for ' + ', '.join(user.allowed_categories) if user.allowed_categories else ''}. "
+                "Try raising the budget or widening categories."
             )
         else:
-            tradeoff_note = "; ".join(shortfalls) if shortfalls else "All soft category and merchant targets satisfied."
-            fairness_note = ""
-            if fairness_audit and fairness_audit.get("status") != "balanced":
-                fairness_note = f" Fairness watch: {', '.join(fairness_audit.get('findings', [])[:1])}."
-            headline = f"Recommended {len(items_ids)} items via {strategy} strategy ({intent})"
-            overall = (
-                f"Selected by Q-learning ({strategy}) under A* campaign intent {intent} "
-                f"(plan actions: {' -> '.join(plan.get('actions', [intent]))}). "
-                f"CSP explored {slate.get('explored', 0)} combinations from a {slate.get('pool_size', len(items_ids))}-item pool; "
-                f"filtered counts: {rejected or 'none'}. Trade-offs: {tradeoff_note}{fairness_note}"
-            )
+            strategy_phrase = {
+                "popular": "popular top-rated picks",
+                "personalized": "your top personal matches",
+                "diverse": "a balanced mix across categories",
+                "fair": "strong picks including smaller sellers",
+                "explore": "fresh discoveries to broaden your options",
+            }.get(strategy, "tailored recommendations")
+            headline = f"Top {len(items_ids)} picks for you"
+            overall = f"Curated as {strategy_phrase}, all deliverable to {user.region} within your {user.budget:.0f} budget."
 
         provider_used = "structured_fallback"
         if self.llm.status()["live_llm_enabled"] and items_ids:
@@ -512,15 +500,16 @@ class UserAgentPersona:
 
     def react_to_turn(self, user: User, record: dict, catalog: Catalog) -> str:
         feedback = record.get("feedback", [])
+        label = user.name or user.id
         items = [catalog.items[i].name for i in record.get("items", []) if i in catalog.items]
         if not items:
             if record.get("intent") == "ask_preference":
-                return f"[{user.id} / {user.decision_style}] Answered preference clarification."
+                return f"[{label} · {user.decision_style}] Answered preference clarification."
             if record.get("intent") == "wait":
-                return f"[{user.id} / {user.decision_style}] Took a rest turn; satisfaction recovered to {user.satisfaction:.2f}."
-            return f"[{user.id} / {user.decision_style}] Received empty slate under budget={user.budget:.1f}."
-        pairs = ", ".join(f"{name} -> {fb}" for name, fb in zip(items, feedback))
-        return f"[{user.id} / {user.decision_style}] Reacted to slate: {pairs}."
+                return f"[{label} · {user.decision_style}] Took a rest turn; satisfaction recovered to {user.satisfaction:.2f}."
+            return f"[{label} · {user.decision_style}] Received empty slate under budget={user.budget:.1f}."
+        pairs = ", ".join(f"{name}: {fb}" for name, fb in zip(items, feedback))
+        return f"[{label} · {user.decision_style}] Reacted to slate: {pairs}."
 
 
 class MerchantAgent:
@@ -541,18 +530,20 @@ class MerchantAgent:
 
         for evt in recent_events:
             kind = evt.get("kind")
+            m_name = catalog.merchants[evt["merchant"]].name if evt.get("merchant") in catalog.merchants else evt.get("merchant")
+            item_name = catalog.items[evt["item"]].name if evt.get("item") in catalog.items else evt.get("item")
             if kind == "merchant_response":
                 messages.append(
-                    f"Merchant {evt['merchant']} replied to negative review on {evt['item']}: "
-                    f"updated description v{evt['description_version']} and discounted price to {evt['new_price']:.2f}."
+                    f"{m_name} replied to review on {item_name}: "
+                    f"updated listing v{evt['description_version']} and lowered price to {evt['new_price']:.2f}."
                 )
             elif kind == "merchant_promotion":
                 messages.append(
-                    f"Merchant {evt['merchant']} launched visibility promo on {evt['item']} at {evt['new_price']:.2f}."
+                    f"{m_name} launched visibility promo on {item_name} at {evt['new_price']:.2f}."
                 )
             elif kind == "merchant_restock":
                 messages.append(
-                    f"Merchant {evt['merchant']} restocked {evt['items']} items to {evt['stock']} units."
+                    f"{m_name} restocked {evt['items']} items to {evt['stock']} units."
                 )
 
         if allow_autonomous_action:
@@ -754,8 +745,8 @@ class PlatformCoordinatorAgent:
             platform.catalog, platform.beliefs, recent_events=[], allow_autonomous_action=True
         )
         coordination_log = [
-            f"Coordinator -> RecommenderAgent: parsed NL intent ({parsed['parser_mode']}).",
-            f"Modules 1-4 pipeline: intent={decision['intent']}, strategy={decision['strategy']}, status={decision['status']}.",
+            f"Coordinator delegated NL parsing to RecommenderAgent ({parsed['parser_mode']}).",
+            f"Pipeline: intent={decision['intent']}, strategy={decision['strategy']}, status={decision['status']}.",
             f"FairnessAgent: status={fairness_audit['status']} (Jain={fairness_audit['merchant_jain']:.2f}, Entropy={fairness_audit['category_entropy']:.2f}).",
             f"MerchantAgent: {merchant_report['summary']}",
         ]

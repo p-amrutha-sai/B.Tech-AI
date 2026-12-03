@@ -5,13 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light" />
   <title>Dynamic Recommendation Platform</title>
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=13" />
+  <link rel="stylesheet" href="/static/styles.css?v=13" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">AI</div>
+        <div class="brand-mark" aria-hidden="true">
+          <img src="/static/logo.svg?v=13" alt="" width="38" height="38" />
+        </div>
         <div>
           <h1>Dynamic Recommendation Platform</h1>
           <p class="subtitle">Group 13 · Multi-Agent Recommender</p>
@@ -20,6 +23,7 @@
 
       <nav class="tabs" aria-label="Primary Navigation">
         <button class="tab active" data-tab="chat">Recommend</button>
+        <button class="tab" data-tab="trace">AI Trace</button>
         <button class="tab" data-tab="arena">Simulation</button>
         <button class="tab" data-tab="lab">Benchmarks</button>
         <button class="tab" data-tab="settings">Settings</button>
@@ -112,15 +116,26 @@
             </div>
           </div>
 
-          <div id="chat-response-area" class="card response-empty" style="display:none"></div>
+          <div id="chat-response-area" class="card response-banner" style="display:none"></div>
 
           <div id="slate-cards" class="slate-grid"></div>
-
-          <details id="inspector-drawer" class="card inspector-drawer" style="display:none">
-            <summary>Technical Trace (Search · A* Plan · Q-State · Fairness)</summary>
-            <div id="inspector-content" class="inspector-grid"></div>
-          </details>
         </section>
+      </div>
+    </section>
+
+    <!-- PAGE 2: DEDICATED AI TRACE / PIPELINE INSPECTOR -->
+    <section id="tab-trace" class="tab-panel">
+      <div class="card">
+        <div class="card-top">
+          <div>
+            <h2>Decision Pipeline Trace</h2>
+            <p class="muted">Graph paths, constraint checks, campaign steps, Bayesian estimates, policy state, and agent logs for the latest request.</p>
+          </div>
+          <span id="trace-status-badge" class="badge badge-neutral">Waiting for query</span>
+        </div>
+        <div id="inspector-content" class="inspector-empty">
+          <p class="muted">Run a search in the <strong>Recommend</strong> tab to view the underlying reasoning trace here.</p>
+        </div>
       </div>
     </section>
 
@@ -311,39 +326,39 @@
               <span class="step-num">4</span>
               <div>
                 <strong>Settings &amp; Fairness</strong>
-                <p class="muted">Connect a live Gemini, OpenAI-compatible, or Ollama model for Module 5 natural-language generation, or run completely credential-free using the built-in structured fallback agents. Monitor merchant Jain index and user feasibility coverage in real time.</p>
+                <p class="muted">Connect a live Gemini, OpenAI-compatible, or Ollama model for natural-language generation, or run completely credential-free using the built-in structured fallback agents. Monitor merchant Jain index and user feasibility coverage in real time.</p>
               </div>
             </div>
           </div>
         </div>
 
         <div class="card">
-          <h2>Five-Module Architecture</h2>
+          <h2>System Architecture</h2>
           <div class="module-cards">
             <div class="module-mini">
-              <span class="badge badge-info">Module 1</span>
+              <span class="badge badge-info">Search &amp; CSP</span>
               <h3>Graph Search &amp; Soft CSP</h3>
               <p class="muted">Cached typed BFS retrieves candidate paths; branch-and-bound backtracking solves up to 3-item slates under hard budget, stock, region, allow-list, and repetition constraints.</p>
             </div>
             <div class="module-mini">
-              <span class="badge badge-info">Module 2</span>
+              <span class="badge badge-info">Planning</span>
               <h3>A* Campaign Planning</h3>
               <p class="muted">Memoized A* plans multi-step campaigns over 7 Boolean facts and replans dynamically on rejections, negative reviews, budget changes, fatigue, or new interests.</p>
             </div>
             <div class="module-mini">
-              <span class="badge badge-info">Module 3</span>
+              <span class="badge badge-info">Uncertainty</span>
               <h3>Reasoning under Uncertainty</h3>
               <p class="muted">Discounted Beta beliefs model preferences, purchase propensity, merchant fulfillment reliability, reviewer credibility, and corroborated claim quality.</p>
             </div>
             <div class="module-mini">
-              <span class="badge badge-info">Module 4</span>
+              <span class="badge badge-info">Reinforcement Learning</span>
               <h3>Sequential Q-Learning</h3>
               <p class="muted">Tabular Q-learning selects ranking strategies (<code>popular</code>, <code>personalized</code>, <code>diverse</code>, <code>fair</code>, <code>explore</code>) from evolving observed state bins.</p>
             </div>
             <div class="module-mini">
-              <span class="badge badge-info">Module 5</span>
+              <span class="badge badge-info">Generative AI</span>
               <h3>Multi-Agent Generative AI</h3>
-              <p class="muted">Coordinated Recommender, User Persona, Merchant, and Fairness agents translate natural language into constraints and produce explanations strictly grounded in Modules 1–4 outputs.</p>
+              <p class="muted">Coordinated Recommender, User Persona, Merchant, and Fairness agents translate natural language into constraints and produce explanations strictly grounded in search, planning, uncertainty, and policy outputs.</p>
             </div>
           </div>
         </div>
@@ -356,7 +371,7 @@
         <div class="card-top">
           <div>
             <h2>Group 13 — Members &amp; Contributions</h2>
-            <p class="muted">Module ownership and codebase responsibilities across the ten-member team.</p>
+            <p class="muted">Component ownership and codebase responsibilities across the ten-member team.</p>
           </div>
           <span id="team-count-badge" class="badge badge-info">10 Members</span>
         </div>
@@ -365,6 +380,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/app.js?v=13"></script>
 </body>
 </html>
