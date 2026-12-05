@@ -118,14 +118,22 @@ class Platform:
         for item in candidates:
             p = self.beliefs.predict(user, item)
             predictions[item.id] = p
-            repetition = user.recent[-8:].count(item.id) * 0.10
+            cat_fatigue = user.recent_categories[-6:].count(item.category) * 0.045
+            repetition = user.recent[-8:].count(item.id) * 0.16 + cat_fatigue
             popularity = (item.popularity + 1) / max_pop
             fair = 1 / (1 + self.catalog.merchants[item.merchant].exposure - min_exposure)
             novelty = float(item.category not in user.recent_categories[-6:])
             hops = max(1, len(paths[item.id]) - 1)
             proximity = 1.0 / hops
             risk = p["risk_lower_bound"] if self.use_uncertainty else 0.5
-            relevance = p["purchase_probability"] * 2 + 0.3 * risk + 0.20 * p["quality"] + 0.12 * proximity
+            eff_pref = p.get("effective_preference", p["preference"]) if self.use_uncertainty else 0.5
+            relevance = (
+                p["purchase_probability"] * 2.4
+                + 0.35 * eff_pref
+                + 0.25 * risk
+                + 0.20 * p["quality"]
+                + 0.12 * proximity
+            )
             choices = {
                 "popular": popularity,
                 "personalized": relevance - repetition,
@@ -161,8 +169,21 @@ class Platform:
             )
 
         result = solve_slate(candidates, user, scores, constraints, self.catalog, pool_limit=pool_limit)
-        # Present strongest score first; CSP itself selects an unordered slate.
-        result.items.sort(key=lambda i: (-scores[i.id], i.id))
+        # Order chosen CSP slate to place highest immediate conversion candidate at rank 1.
+        if chosen_approach in {"popular", "personalized"}:
+            result.items.sort(key=lambda i: (-scores[i.id], i.id))
+        else:
+            result.items.sort(
+                key=lambda i: (
+                    -(
+                        predictions[i.id]["purchase_probability"] * 2.2
+                        + predictions[i.id].get("effective_preference", predictions[i.id]["preference"])
+                        - 0.15 * user.recent[-8:].count(i.id)
+                    ),
+                    -scores[i.id],
+                    i.id,
+                )
+            )
         return {
             "intent": intent,
             "strategy": strategy,

@@ -189,6 +189,17 @@ class UncertaintyTests(unittest.TestCase):
         self.assertGreater(self.model.claims["m0"].mean,.5)
         self.assertGreater(self.model.reviewers["u0"].mean,.5)
 
+    def test_item_level_residuals_distinguish_same_category_items(self):
+        user = self.catalog.users["u0"]
+        liked_book = self.catalog.items["i000"]
+        rejected_book = self.catalog.items["i001"]
+        self.model.observe(Interaction("u0", liked_book.id, "purchase", 1, fulfilled=True), liked_book)
+        self.model.observe(Interaction("u0", rejected_book.id, "reject", 2), rejected_book)
+        p_liked = self.model.predict(user, liked_book)
+        p_rejected = self.model.predict(user, rejected_book)
+        self.assertGreater(p_liked["effective_preference"], p_rejected["effective_preference"])
+        self.assertGreater(p_liked["purchase_probability"], p_rejected["purchase_probability"])
+
 
 class RLTests(unittest.TestCase):
     def test_q_update_terminal_and_discounted_bootstrap(self):
