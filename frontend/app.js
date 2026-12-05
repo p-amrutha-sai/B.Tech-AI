@@ -972,7 +972,7 @@ function renderArena(data) {
     ["Purchase Rate", `${((m.purchase_rate ?? 0) * 100).toFixed(1)}%`],
     ["Satisfaction", `${((m.satisfaction ?? 0) * 100).toFixed(1)}%`],
     ["Retention", `${((m.retention ?? 0) * 100).toFixed(1)}%`],
-    ["Merchant Jain", (m.merchant_jain ?? 1).toFixed(3)],
+    ["Seller Fairness", (m.merchant_jain ?? 1).toFixed(3)],
     ["Replans", m.replans ?? 0],
     ["Violations", m.hard_violations ?? 0],
   ];
@@ -1000,7 +1000,7 @@ function renderArena(data) {
             <div class="log-entry ${entry.fairness_status !== "balanced" ? "warn" : ""}">
               <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
                 <strong>Round ${entry.round}</strong>
-                <div style="display:flex;gap:6px;flex-wrap:wrap">${evts} <span class="badge ${badgeClassForStatus(entry.fairness_status)}">${entry.fairness_status} · Jain ${entry.merchant_jain.toFixed(2)}</span></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">${evts} <span class="badge ${badgeClassForStatus(entry.fairness_status)}">${entry.fairness_status} · Fairness ${entry.merchant_jain.toFixed(2)}</span></div>
               </div>
               <div class="muted">${escapeHtml(entry.merchant_summary)}</div>
             </div>
@@ -1044,7 +1044,7 @@ function renderTrajectoryChart(points) {
       <path d="${pathFor("merchant_jain")}" fill="none" stroke="#d97706" stroke-width="2" />
       <text x="${padL}" y="16" fill="#0f766e" font-size="11" font-weight="600">● Satisfaction</text>
       <text x="${padL + 100}" y="16" fill="#c2410c" font-size="11" font-weight="600">-- Retention</text>
-      <text x="${padL + 195}" y="16" fill="#d97706" font-size="11" font-weight="600">● Merchant Jain</text>
+      <text x="${padL + 195}" y="16" fill="#d97706" font-size="11" font-weight="600">● Seller Fairness</text>
     </svg>
   `;
 }
@@ -1109,9 +1109,14 @@ function renderEvaluationPanel() {
     </svg>
   `;
   const cols = ["reward_per_decision", "click_rate", "purchase_rate", "satisfaction", "retention", "slate_diversity", "merchant_jain", "item_hhi", "replans", "hard_violations"];
+  const colLabels = {
+    reward_per_decision: "reward / turn",
+    merchant_jain: "seller fairness",
+    item_hhi: "item concentration",
+  };
   tableWrap.innerHTML = `
     <table>
-      <thead><tr><th>Policy</th>${cols.map((c) => `<th>${c.replace(/_/g, " ")}</th>`).join("")}</tr></thead>
+      <thead><tr><th>Policy</th>${cols.map((c) => `<th>${escapeHtml(colLabels[c] || c.replace(/_/g, " "))}</th>`).join("")}</tr></thead>
       <tbody>
         ${variants
           .map(
@@ -1187,7 +1192,7 @@ function renderFairnessAudit() {
 
   document.getElementById("fairness-audit-panel").innerHTML = `
     <dl class="kv-list">
-      <dt>Merchant Jain</dt><dd>${audit.merchant_jain.toFixed(4)}</dd>
+      <dt>Seller Fairness</dt><dd>${audit.merchant_jain.toFixed(4)}</dd>
       <dt>Category Entropy</dt><dd>${audit.category_entropy.toFixed(4)}</dd>
       <dt>Findings</dt><dd>${audit.findings.map(escapeHtml).join(" ")}</dd>
     </dl>

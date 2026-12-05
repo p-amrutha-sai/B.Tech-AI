@@ -424,7 +424,7 @@ def get_user_recommendations(user_id: str, request: Request, strategy_override: 
         "fairness_audit": fairness,
         "coordination_log": [
             f"Storefront recommendations for {user.name or user.id}: strategy={decision['strategy']}, status={decision['status']}.",
-            f"FairnessAgent: status={fairness['status']} (Jain={fairness['merchant_jain']:.2f}).",
+            f"FairnessAgent: status={fairness['status']} (Seller Fairness={fairness['merchant_jain']:.2f}).",
         ],
     }
 

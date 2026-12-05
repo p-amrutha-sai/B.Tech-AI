@@ -146,7 +146,7 @@ The platform runs as a FastAPI web application (`python app.py`) backed by an in
 - **Trained Policy (`results/policy.json`):** {len(policy['q'])} learned state bins across {policy['metadata']['training_decisions']:,} Double Q-learning updates (training seeds 500000–500199; evaluation seeds 100–111).
 - **Hard-Constraint Integrity:** 0 violations across all 72 evaluated runs.
 
-| Variant | Reward/Turn | Click Rate | Buy Rate | Satisfaction | Retention | Slate Diversity | Merchant Jain | Item HHI | Replans | Violations |
+| Variant | Reward/Turn | Click Rate | Buy Rate | Satisfaction | Retention | Slate Diversity | Seller Fairness | Item HHI | Replans | Violations |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 {table_rows}
 
@@ -155,8 +155,8 @@ The platform runs as a FastAPI web application (`python app.py`) backed by an in
 ![Satisfaction Trajectory](../results/charts/satisfaction_trajectory.svg)
 
 ### Key Measured Takeaways
-- **Learned vs. Fixed Baselines:** `learned` achieves {mean('learned', 'reward_per_decision'):.4f} reward/turn vs. {mean('popular', 'reward_per_decision'):.4f} (`popular`), {mean('personalized', 'reward_per_decision'):.4f} (`personalized`), and {mean('fixed_diversity', 'reward_per_decision'):.4f} (`fixed_diversity`), with {mean('learned', 'merchant_jain'):.4f} merchant exposure equality (Jain) and {mean('learned', 'retention'):.4f} user retention. Paired reward difference vs. `fixed_diversity` is {fixed_diff['mean']:.4f} (approx. 95% CI [{fixed_diff['approx_95_ci'][0]:.4f}, {fixed_diff['approx_95_ci'][1]:.4f}]).
-- **Campaign Planning Contribution:** Paired reward difference vs. `no_planning` ({mean('no_planning', 'reward_per_decision'):.4f}) is {no_plan_reward['mean']:.4f} (approx. 95% CI [{no_plan_reward['approx_95_ci'][0]:.4f}, {no_plan_reward['approx_95_ci'][1]:.4f}]), while planning raises merchant fairness (`merchant_jain` {mean('learned', 'merchant_jain'):.4f} vs. {mean('no_planning', 'merchant_jain'):.4f}) and adapts to dynamic budget, interest, promo, and rejection shifts.
+- **Learned vs. Fixed Baselines:** `learned` achieves {mean('learned', 'reward_per_decision'):.4f} reward/turn vs. {mean('popular', 'reward_per_decision'):.4f} (`popular`), {mean('personalized', 'reward_per_decision'):.4f} (`personalized`), and {mean('fixed_diversity', 'reward_per_decision'):.4f} (`fixed_diversity`), with {mean('learned', 'merchant_jain'):.4f} seller fairness and {mean('learned', 'retention'):.4f} user retention. Paired reward difference vs. `fixed_diversity` is {fixed_diff['mean']:.4f} (approx. 95% CI [{fixed_diff['approx_95_ci'][0]:.4f}, {fixed_diff['approx_95_ci'][1]:.4f}]).
+- **Campaign Planning Contribution:** Paired reward difference vs. `no_planning` ({mean('no_planning', 'reward_per_decision'):.4f}) is {no_plan_reward['mean']:.4f} (approx. 95% CI [{no_plan_reward['approx_95_ci'][0]:.4f}, {no_plan_reward['approx_95_ci'][1]:.4f}]), while planning raises seller fairness ({mean('learned', 'merchant_jain'):.4f} vs. {mean('no_planning', 'merchant_jain'):.4f}) and adapts to dynamic budget, interest, promo, and rejection shifts.
 - **Belief Adaptation:** Disabling Bayesian belief updates (`no_belief_updates`) lowers click rate ({mean('no_belief_updates', 'click_rate'):.4f} vs. {mean('learned', 'click_rate'):.4f}), satisfaction ({mean('no_belief_updates', 'satisfaction'):.4f} vs. {mean('learned', 'satisfaction'):.4f}), and reward/turn ({mean('no_belief_updates', 'reward_per_decision'):.4f}).
 
 ## 3. Limitations & References

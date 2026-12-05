@@ -631,7 +631,7 @@ class FairnessAgent:
         findings = []
         recommendations = []
         if total_exp >= 6 and merchant_jain < 0.60:
-            findings.append(f"Low merchant exposure equality (Jain={merchant_jain:.2f}; underexposed: {underexposed}).")
+            findings.append(f"Low seller exposure fairness ({merchant_jain:.2f}; underexposed: {underexposed}).")
             recommendations.append("Favor `fair` strategy or `merchant_promotion` to lift underexposed merchants.")
         elif underexposed:
             findings.append(f"Merchants trailing average exposure: {', '.join(underexposed)}.")
@@ -747,7 +747,7 @@ class PlatformCoordinatorAgent:
         coordination_log = [
             f"Coordinator delegated NL parsing to RecommenderAgent ({parsed['parser_mode']}).",
             f"Pipeline: intent={decision['intent']}, strategy={decision['strategy']}, status={decision['status']}.",
-            f"FairnessAgent: status={fairness_audit['status']} (Jain={fairness_audit['merchant_jain']:.2f}, Entropy={fairness_audit['category_entropy']:.2f}).",
+            f"FairnessAgent: status={fairness_audit['status']} (Seller Fairness={fairness_audit['merchant_jain']:.2f}, Entropy={fairness_audit['category_entropy']:.2f}).",
             f"MerchantAgent: {merchant_report['summary']}",
         ]
 
