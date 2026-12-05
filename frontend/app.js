@@ -64,6 +64,71 @@ function categoryArtwork(category) {
   return icons[category] || icons.books;
 }
 
+const PRODUCT_PHOTOS = {
+  "learning journal": [
+    "https://images.unsplash.com/photo-1511871893393-82e9c16b81e3",
+  ],
+  "puzzle collection": [
+    "https://images.unsplash.com/photo-1586527155101-48f717fe11c9",
+    "https://images.unsplash.com/photo-1574492909706-09f2b2f0d909",
+  ],
+  "usb task light": [
+    "https://images.unsplash.com/photo-1564540574859-0dfb63985953",
+    "https://images.unsplash.com/photo-1569428047118-ae9338065103",
+  ],
+  "compact keyboard": [
+    "https://images.unsplash.com/photo-1742198865450-cf9ce4335a33",
+    "https://images.unsplash.com/photo-1547394765-185e1e68f34e",
+  ],
+  "desk organizer": [
+    "https://images.unsplash.com/photo-1639917290489-4a4eb2a6aa3a",
+  ],
+  "reusable bottle": [
+    "https://images.unsplash.com/photo-1633354557397-33ee5af54117",
+    "https://images.unsplash.com/photo-1602143407151-7111542de6e8",
+  ],
+  "resistance band": [
+    "https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2",
+  ],
+  "training mat": [
+    "https://images.unsplash.com/photo-1637157216470-d92cd2edb2e8",
+    "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b",
+  ],
+};
+
+const CATEGORY_FALLBACK_PHOTOS = {
+  books: "https://images.unsplash.com/photo-1511871893393-82e9c16b81e3",
+  tech: "https://images.unsplash.com/photo-1742198865450-cf9ce4335a33",
+  home: "https://images.unsplash.com/photo-1639917290489-4a4eb2a6aa3a",
+  sports: "https://images.unsplash.com/photo-1637157216470-d92cd2edb2e8",
+};
+
+function productPhotoUrl(item, large = false) {
+  const key = cleanProductTitle(item.name).trim().toLowerCase();
+  const variants = PRODUCT_PHOTOS[key];
+  let base = CATEGORY_FALLBACK_PHOTOS[item.category] || CATEGORY_FALLBACK_PHOTOS.books;
+  if (variants && variants.length) {
+    const mNum = Number(String(item.merchant || "0").replace(/\D+/g, "")) || 0;
+    base = variants[mNum % variants.length];
+  }
+  return `${base}?auto=format&fit=crop&w=${large ? 920 : 520}&q=${large ? 84 : 78}`;
+}
+
+function productArtwork(item, large = false) {
+  const title = cleanProductTitle(item.name);
+  const url = productPhotoUrl(item, large);
+  return `
+    <img
+      class="item-photo"
+      src="${escapeHtml(url)}"
+      alt="${escapeHtml(title)}"
+      loading="${large ? "eager" : "lazy"}"
+      onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"
+    />
+    <div class="item-svg-fallback" style="display:none">${categoryArtwork(item.category)}</div>
+  `;
+}
+
 function syncCustomSelect(selectEl) {
   const entry = customSelectRegistry.get(selectEl);
   if (!entry) return;
@@ -422,7 +487,7 @@ function renderStoreCatalogGrid() {
           return `
             <article class="item-card" onclick="openProductDetail('${escapeHtml(item.id)}')">
               <div class="item-thumb">
-                ${categoryArtwork(item.category)}
+                ${productArtwork(item)}
                 ${badgeHtml}
               </div>
               <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(seller)}</div>
@@ -522,7 +587,7 @@ function renderChatResult(data, showBanner = true) {
         return `
           <article class="item-card" onclick="openProductDetail('${escapeHtml(iid)}')">
             <div class="item-thumb">
-              ${categoryArtwork(item.category)}
+              ${productArtwork(item)}
               ${promoTag}
             </div>
             <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(sellerName)}</div>
@@ -724,7 +789,7 @@ function renderProductDetail(detail) {
           .map(
             (relItem) => `
           <article class="item-card" onclick="openProductDetail('${escapeHtml(relItem.id)}')">
-            <div class="item-thumb">${categoryArtwork(relItem.category)}</div>
+            <div class="item-thumb">${productArtwork(relItem)}</div>
             <div class="item-eyebrow">${escapeHtml(relItem.category)} · ${escapeHtml(merchantName(relItem.merchant))}</div>
             <div class="item-head">
               <div class="item-title">${escapeHtml(cleanProductTitle(relItem.name))}</div>
@@ -741,7 +806,7 @@ function renderProductDetail(detail) {
     <div class="card">
       <div class="detail-hero">
         <div class="detail-showcase">
-          ${categoryArtwork(item.category)}
+          ${productArtwork(item, true)}
           ${item.promo_label ? `<span class="badge badge-warn item-thumb-badge">${escapeHtml(item.promo_label)}</span>` : ""}
         </div>
         <div>
@@ -921,7 +986,7 @@ function renderGuestRecommendedShelf() {
       return `
         <article class="item-card" onclick="openProductDetail('${escapeHtml(item.id)}')">
           <div class="item-thumb">
-            ${categoryArtwork(item.category)}
+            ${productArtwork(item)}
             ${promoTag}
           </div>
           <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(sellerName)}</div>
