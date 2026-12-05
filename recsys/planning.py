@@ -112,15 +112,29 @@ class CampaignController:
         self.last_trace: dict[str, dict] = {}
         self.cooldowns: dict[str, int] = {}
 
-    def next_action(self, user, fatigue: bool = False, promotion_available: bool = False) -> str:
-        state = self.facts.get(user.id, Facts())
+    def next_action(
+        self,
+        user,
+        fatigue: bool = False,
+        promotion_available: bool = False,
+        preference_confident: bool = False,
+    ) -> str:
+        state = self.facts.get(user.id, Facts(known=preference_confident))
         previous = self.snapshots.get(user.id)
         reasons = []
         if previous and previous[0] != user.budget:
             state = Facts(**{**asdict(state), "affordable": False, "compared": False})
             reasons.append("budget_change")
         if previous and previous[1] != user.declared_category:
-            state = Facts(**{**asdict(state), "known": False, "introduced": False, "compared": False})
+            state = Facts(
+                **{
+                    **asdict(state),
+                    "known": preference_confident,
+                    "supported": False,
+                    "introduced": False,
+                    "compared": False,
+                }
+            )
             reasons.append("new_interest")
         if user.last_feedback in {"reject", "negative_review"}:
             state = Facts(**{**asdict(state), "supported": False, "engaged": False})

@@ -56,10 +56,24 @@ class Platform:
     ) -> dict:
         self.beliefs.ensure_user(user.id, user.declared_category)
         recent = user.recent_categories[-4:]
-        fatigue = len(recent) == 4 and len(set(recent)) == 1 and user.satisfaction < 0.55
+        fatigue = len(recent) == 4 and len(set(recent)) == 1 and user.satisfaction < 0.42
         promotion_available = any(i.promo_label and i.stock > 0 for i in self.catalog.items.values())
+        means = sorted(
+            (self.beliefs.preferences[user.id, c].mean for c in self.catalog.categories),
+            reverse=True,
+        )
+        preference_confident = bool(user.declared_category) and (
+            (means[0] - means[-1]) >= 0.06 or user.turns == 0
+        )
+        if user.last_feedback in {"reject", "negative_review"} and means[0] < 0.48:
+            preference_confident = False
         intent = (
-            self.planner.next_action(user, fatigue, promotion_available=promotion_available)
+            self.planner.next_action(
+                user,
+                fatigue,
+                promotion_available=promotion_available,
+                preference_confident=preference_confident,
+            )
             if self.use_planning
             else "familiar"
         )

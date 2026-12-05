@@ -125,6 +125,13 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(controller.next_action(user), "ask_preference")
         self.assertIn("new_interest",controller.replans[-1]["reasons"])
 
+    def test_confident_preference_skips_redundant_clarification_stall(self):
+        user = load_catalog().users["u0"]
+        controller = CampaignController()
+        action = controller.next_action(user, preference_confident=True)
+        self.assertEqual(action, "familiar")
+        self.assertTrue(controller.facts[user.id].known)
+
 
 class UncertaintyTests(unittest.TestCase):
     def setUp(self):
