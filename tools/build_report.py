@@ -1,8 +1,4 @@
-"""Generate standalone SVG charts, updated FINAL_REPORT.md, and optional FINAL_REPORT.pdf.
-
-Uses only Python's standard library for SVG charts and Markdown report authoring.
-If PyMuPDF (`pymupdf`) is installed, also exports `docs/FINAL_REPORT.pdf` cleanly.
-"""
+"""Generate standalone SVG charts and updated FINAL_REPORT.md using Python's standard library."""
 from html import escape
 import json
 from pathlib import Path
@@ -136,7 +132,7 @@ Delivered scope: **All 5 Mandatory Course Modules** — Search & Constraint Sati
 
 ## 1. System Architecture & Frontend
 
-The platform runs as a FastAPI web application (`python app.py` or `python -m recsys`) backed by an interactive HTML/CSS/JS frontend (`frontend/`). Each user request passes through an end-to-end integrated pipeline:
+The platform runs as a FastAPI web application (`python app.py`) backed by an interactive HTML/CSS/JS storefront (`frontend/`). Each user request passes through an end-to-end integrated pipeline:
 
 1. **Module 5 (`recsys/genai.py`):** `RecommenderAgent` parses natural-language constraints and preferences via a hybrid LLM adapter (Gemini, OpenAI-compatible, Ollama, or zero-credential structured fallback).
 2. **Module 2 (`recsys/planning.py`):** `CampaignController` runs memoized A* over seven symbolic `Facts` (`known`, `supported`, `introduced`, `compared`, `engaged`, `affordable`, `rested`) with execution monitoring, cooldowns on failed exploratory steps, and steady-state completion.
@@ -170,51 +166,7 @@ The platform runs as a FastAPI web application (`python app.py` or `python -m re
 - Zhang et al. (2025), *Leveraging Unpaired Feedback for Long-Term LLM-based Recommendation Tuning*, EMNLP Findings.
 """
     (DOCS / "FINAL_REPORT.md").write_text(md, encoding="utf-8")
-
-    # Optionally export clean PDF when PyMuPDF is installed.
-    try:
-        import pymupdf
-
-        html_body = (
-            f"<h1>Dynamic Recommendation Platform with User &amp; Merchant Agents</h1>"
-            f"<p><b>Artificial Intelligence — Group 13 | Modules 1–5 Complete</b></p>"
-            f"<p>Trained Q-states: {len(policy['q'])} ({policy['metadata']['training_decisions']:,} updates) | "
-            f"Hard constraint violations across 72 evaluation runs: 0</p>"
-            f"<h2>Held-Out Evaluation Summary (12 Seeds, {rounds} Rounds)</h2>"
-            f"<table border='1' cellspacing='0' cellpadding='4'>"
-            f"<tr><th>Variant</th><th>Reward/Turn</th><th>Click</th><th>Buy</th><th>Sat</th><th>Ret</th><th>Div</th><th>Jain</th><th>Replans</th></tr>"
-            + "".join(
-                f"<tr><td>{name}</td><td>{mean(name, 'reward_per_decision'):.4f}</td>"
-                f"<td>{mean(name, 'click_rate'):.4f}</td><td>{mean(name, 'purchase_rate'):.4f}</td>"
-                f"<td>{mean(name, 'satisfaction'):.4f}</td><td>{mean(name, 'retention'):.4f}</td>"
-                f"<td>{mean(name, 'slate_diversity'):.4f}</td><td>{mean(name, 'merchant_jain'):.4f}</td>"
-                f"<td>{mean(name, 'replans'):.1f}</td></tr>"
-                for name in VARIANTS
-            )
-            + "</table>"
-            f"<h2>Architecture Summary</h2>"
-            f"<ul>"
-            f"<li><b>Module 1 (Search &amp; CSP):</b> Cached typed BFS graph + representative-preserving branch-and-bound soft CSP.</li>"
-            f"<li><b>Module 2 (Planning):</b> Memoized A* over 7 campaign facts with cooldowns, steady-state completion, and replanning.</li>"
-            f"<li><b>Module 3 (Uncertainty):</b> Discounted Beta preferences, purchase propensity, fulfillment reliability, and corroborated claim quality.</li>"
-            f"<li><b>Module 4 (RL):</b> Tabular Q-learning across 5 ranking strategies with 12-seed frozen held-out evaluation.</li>"
-            f"<li><b>Module 5 (GenAI &amp; Web UI):</b> Hybrid LLM adapter (Gemini/OpenAI/Ollama/Fallback) + 5 coordinated agents served by FastAPI.</li>"
-            f"</ul>"
-        )
-        story = pymupdf.Story(html=html_body)
-        writer = pymupdf.DocumentWriter(str(DOCS / "FINAL_REPORT.pdf"))
-        mediabox = pymupdf.paper_rect("a4")
-        where = mediabox + (36, 36, -36, -36)
-        more = True
-        while more:
-            dev = writer.begin_page(mediabox)
-            more, _ = story.place(where)
-            story.draw(dev, None)
-            writer.end_page()
-        writer.close()
-        print("Built SVG charts, docs/FINAL_REPORT.md, and docs/FINAL_REPORT.pdf.")
-    except ImportError:
-        print("Built SVG charts and docs/FINAL_REPORT.md (PyMuPDF not installed; skipped PDF).")
+    print("Built SVG charts and docs/FINAL_REPORT.md.")
 
 
 if __name__ == "__main__":

@@ -5,3 +5,5 @@ __pycache__/
 venv/
 .env
 .pytest_cache/
+results/auth_users.json
+results/.auth_secret

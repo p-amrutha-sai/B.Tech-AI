@@ -792,6 +792,7 @@ class PlatformCoordinatorAgent:
             gift=gift,
             attentive=True,
             fulfilled=fulfilled,
+            comment=review_text.strip(),
         )
         platform.observe(event)
 

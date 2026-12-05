@@ -56,6 +56,7 @@ class Interaction:
     gift: bool = False
     attentive: bool | None = None
     fulfilled: bool | None = None
+    comment: str = ""
 
 
 @dataclass

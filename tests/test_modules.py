@@ -338,7 +338,9 @@ class APITests(unittest.TestCase):
 
         team_res = client.get("/api/team")
         self.assertEqual(team_res.status_code, 200)
-        self.assertEqual(len(team_res.json()["members"]), 10)
+        members = team_res.json()["members"]
+        self.assertEqual(len(members), 10)
+        self.assertTrue(all(m.get("responsibility") and m.get("files") for m in members))
 
         patch_res = client.patch("/api/user/u0", json={"budget": 35, "region": "north"})
         self.assertEqual(patch_res.status_code, 200)
@@ -349,8 +351,25 @@ class APITests(unittest.TestCase):
         self.assertTrue(chat_data["decision"]["items"])
 
         first_item = chat_data["decision"]["items"][0]
+        rec_res = client.get("/api/recommendations/u0")
+        self.assertEqual(rec_res.status_code, 200)
+        self.assertTrue(rec_res.json()["decision"]["items"])
+
         fb_res = client.post("/api/feedback", json={"user_id": "u0", "item_id": first_item, "kind": "like"})
         self.assertEqual(fb_res.status_code, 200)
+
+        rev_res = client.post(
+            "/api/feedback",
+            json={"user_id": "u0", "item_id": first_item, "kind": "review", "rating": 0.9, "review_text": "Great build quality"},
+        )
+        self.assertEqual(rev_res.status_code, 200)
+
+        item_res = client.get(f"/api/item/{first_item}?user_id=u0")
+        self.assertEqual(item_res.status_code, 200)
+        item_data = item_res.json()
+        self.assertEqual(item_data["item"]["id"], first_item)
+        self.assertTrue(any(r["comment"] == "Great build quality" for r in item_data["reviews"]))
+        self.assertTrue(item_data["related_items"])
 
         self.assertEqual(client.post("/api/arena/init", json={"seed": 42}).status_code, 200)
         step_res = client.post("/api/arena/step")
@@ -362,6 +381,114 @@ class APITests(unittest.TestCase):
         self.assertEqual(cfg_res.json()["llm_status"]["active_provider"], "structured_fallback")
         self.assertTrue(client.post("/api/llm/test").json()["ok"])
         self.assertEqual(client.post("/api/reset").status_code, 200)
+
+
+class AuthTests(unittest.TestCase):
+    def test_auth_service_and_endpoints(self):
+        from fastapi.testclient import TestClient
+        from recsys.auth import AuthService, hash_password, verify_password
+        import recsys.api as api_mod
+
+        digest = hash_password("mysecret99")
+        self.assertTrue(digest.startswith("scrypt$"))
+        self.assertNotIn("mysecret99", digest)
+        self.assertTrue(verify_password("mysecret99", digest))
+        self.assertFalse(verify_password("wrong", digest))
+
+        orig_auth = api_mod.state.auth
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            api_mod.state.reset_interactive()
+            api_mod.state.auth = AuthService(
+                api_mod.state.catalog,
+                store_path=tmp_dir / "auth_users.json",
+                secret_path=tmp_dir / ".auth_secret",
+            )
+            try:
+                client = TestClient(api_mod.app)
+                me_guest = client.get("/api/auth/me")
+                self.assertEqual(me_guest.status_code, 200)
+                self.assertFalse(me_guest.json()["authenticated"])
+
+                reg_res = client.post(
+                    "/api/auth/register",
+                    json={
+                        "username": "Maya.Shop",
+                        "password": "password123",
+                        "name": "Maya",
+                        "budget": 55,
+                        "region": "south",
+                        "declared_category": "tech",
+                    },
+                )
+                self.assertEqual(reg_res.status_code, 200)
+                reg_data = reg_res.json()
+                self.assertTrue(reg_data["authenticated"])
+                maya_uid = reg_data["user"]["user_id"]
+                self.assertEqual(reg_data["user"]["username"], "maya.shop")
+
+                dup_res = client.post(
+                    "/api/auth/register",
+                    json={
+                        "username": "maya.shop",
+                        "password": "password123",
+                        "name": "Maya",
+                    },
+                )
+                self.assertEqual(dup_res.status_code, 409)
+
+                me_auth = client.get("/api/auth/me")
+                self.assertEqual(me_auth.status_code, 200)
+                self.assertTrue(me_auth.json()["authenticated"])
+                self.assertEqual(me_auth.json()["user"]["user_id"], maya_uid)
+
+                # Logged-in shopper cannot impersonate another shopper (u0).
+                self.assertEqual(
+                    client.patch("/api/user/u0", json={"budget": 999}).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    client.post("/api/chat", json={"user_id": "u0", "message": "books"}).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    client.post("/api/feedback", json={"user_id": "u0", "item_id": "i000", "kind": "like"}).status_code,
+                    403,
+                )
+
+                # Authenticated actions for own profile ("me" or own user_id) succeed.
+                self.assertEqual(
+                    client.patch("/api/user/me", json={"budget": 60}).status_code,
+                    200,
+                )
+                rec_me = client.get("/api/recommendations/me")
+                self.assertEqual(rec_me.status_code, 200)
+                self.assertTrue(rec_me.json()["decision"]["items"])
+
+                # Session and custom user remain valid after reset.
+                reset_res = client.post("/api/reset")
+                self.assertEqual(reset_res.status_code, 200)
+                self.assertTrue(reset_res.json()["auth"]["authenticated"])
+                self.assertIn(maya_uid, reset_res.json()["users"])
+
+                # Logout revokes session and clears auth cookie.
+                token_before = client.cookies.get("rec_session")
+                self.assertTrue(token_before)
+                self.assertEqual(client.post("/api/auth/logout").status_code, 200)
+                self.assertFalse(client.get("/api/auth/me").json()["authenticated"])
+                client.cookies.set("rec_session", token_before)
+                self.assertEqual(client.get("/api/auth/me").status_code, 401)
+                client.cookies.clear()
+
+                # Login rejects wrong password and accepts seeded demo credentials.
+                bad_login = client.post("/api/auth/login", json={"username": "aarav", "password": "wrong"})
+                self.assertEqual(bad_login.status_code, 401)
+                ok_login = client.post("/api/auth/login", json={"username": "aarav", "password": "demo123"})
+                self.assertEqual(ok_login.status_code, 200)
+                self.assertEqual(ok_login.json()["user"]["user_id"], "u0")
+            finally:
+                api_mod.state.auth = orig_auth
+                api_mod.state.reset_interactive()
 
 
 if __name__ == "__main__":

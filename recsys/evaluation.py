@@ -66,14 +66,4 @@ def evaluate(policy_path, output, seeds=range(100, 112), rounds=24, progress=Non
                 "runs": rows, "scenario_event_counts": event_counts}
     (destination/"evaluation.json").write_text(json.dumps(result, indent=2)+"\n")
     (destination/"round_metrics.json").write_text(json.dumps(learning_curves, indent=2)+"\n")
-    with (destination/"metrics.csv").open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, ["policy", "seed"]+numeric)
-        writer.writeheader()
-        writer.writerows({key: row[key] for key in ["policy", "seed"]+numeric} for row in rows)
-    columns = ("reward_per_decision", "click_rate", "purchase_rate", "satisfaction", "retention", "slate_diversity", "merchant_jain", "item_hhi", "purchase_brier")
-    table = ["| Policy | "+" | ".join(columns)+" |", "|---|"+"---|"*len(columns)]
-    for name in VARIANTS:
-        table.append("| "+name+" | "+" | ".join(f"{aggregate[name][m]['mean']:.4f}" for m in columns)+" |")
-    (destination/"summary.md").write_text("# Measured synthetic evaluation\n\n"+"\n".join(table)+
-        "\n\nSee evaluation.json for seed-level values, approximate intervals and paired differences. All policies share the same hard constraints and symbolic planner except the explicit no_planning ablation.\n")
     return result

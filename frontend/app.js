@@ -1,5 +1,8 @@
 let appState = null;
 const customSelectRegistry = new Map();
+let globalSelectListenersBound = false;
+let activeStoreCategory = "all";
+let currentDetailItemId = null;
 
 const SHOPPER_NAMES = {
   u0: "Aarav",
@@ -28,6 +31,37 @@ function merchantName(mid) {
     return raw;
   }
   return MERCHANT_NAMES[mid] || raw || mid;
+}
+
+function cleanProductTitle(name) {
+  return String(name || "").replace(/\s*-\s*seller\s*\d+$/i, "");
+}
+
+function categoryArtwork(category) {
+  const icons = {
+    books: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <rect x="12" y="12" width="36" height="42" rx="5" fill="#e6f4f1" stroke="#0f766e" stroke-width="2.4"/>
+      <path d="M20 12v42" stroke="#0f766e" stroke-width="2.2"/>
+      <rect x="26" y="21" width="15" height="6" rx="2" fill="#0f766e" fill-opacity="0.22"/>
+      <path d="M37 12v14l3.5-2.5L44 26V12" fill="#f59e0b"/>
+    </svg>`,
+    tech: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <rect x="10" y="14" width="44" height="28" rx="6" fill="#e6f4f1" stroke="#0f766e" stroke-width="2.4"/>
+      <path d="M24 50h16M32 42v8" stroke="#0f766e" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="32" cy="28" r="6" fill="#f59e0b"/>
+      <path d="M22 28h4M38 28h4" stroke="#0f766e" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>`,
+    home: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M12 28L32 12l20 16v22a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V28z" fill="#e6f4f1" stroke="#0f766e" stroke-width="2.4" stroke-linejoin="round"/>
+      <rect x="26" y="34" width="12" height="20" rx="2" fill="#f59e0b" fill-opacity="0.85"/>
+    </svg>`,
+    sports: `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <circle cx="32" cy="32" r="20" fill="#e6f4f1" stroke="#0f766e" stroke-width="2.4"/>
+      <path d="M16 24c8 4 24 4 32 0M16 40c8-4 24-4 32 0M32 12v40" stroke="#0f766e" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="32" cy="32" r="4.5" fill="#f59e0b"/>
+    </svg>`,
+  };
+  return icons[category] || icons.books;
 }
 
 function syncCustomSelect(selectEl) {
@@ -106,6 +140,7 @@ function enhanceSelects() {
       if (!wasOpen) {
         syncCustomSelect(selectEl);
         wrapper.classList.add("open");
+        menuEl.scrollIntoView({ block: "nearest" });
       }
     });
 
@@ -115,26 +150,41 @@ function enhanceSelects() {
     syncCustomSelect(selectEl);
   });
 
-  document.addEventListener("click", () => {
-    document.querySelectorAll(".custom-select.open").forEach((el) => el.classList.remove("open"));
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
+  if (!globalSelectListenersBound) {
+    globalSelectListenersBound = true;
+    document.addEventListener("click", () => {
       document.querySelectorAll(".custom-select.open").forEach((el) => el.classList.remove("open"));
-    }
-  });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".custom-select.open").forEach((el) => el.classList.remove("open"));
+      }
+    });
+  }
 }
 
 async function api(url, options = {}) {
   const res = await fetch(url, {
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     ...options,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || "Request failed");
+    const errBody = await res.json().catch(() => ({ detail: res.statusText }));
+    const err = new Error(errBody.detail || "Request failed");
+    err.status = res.status;
+    throw err;
   }
   return res.json();
+}
+
+function activeUserId() {
+  return appState?.auth?.authenticated && appState?.auth?.user ? appState.auth.user.user_id : null;
+}
+
+function activeUser() {
+  const uid = activeUserId();
+  return uid && appState?.users?.[uid] ? appState.users[uid] : null;
 }
 
 function escapeHtml(value) {
@@ -152,14 +202,18 @@ function badgeClassForStatus(status) {
   return "badge-info";
 }
 
+function switchTab(tabName) {
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabName}`));
+}
+
 function setupTabs() {
   document.querySelectorAll(".tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-    });
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+  document.getElementById("brand-home").addEventListener("click", () => {
+    switchTab("chat");
+    closeProductDetail();
   });
 }
 
@@ -177,34 +231,89 @@ function renderTopStatus() {
 }
 
 function renderUserControls() {
-  const select = document.getElementById("chat-user-select");
-  const current = select.value || "u0";
-  select.innerHTML = Object.keys(appState.users)
-    .map((uid) => {
-      const u = appState.users[uid];
-      return `<option value="${uid}">${escapeHtml(shopperName(uid))} · ${u.declared_category} (Budget ${u.budget}, ${u.region})</option>`;
-    })
-    .join("");
-  select.value = appState.users[current] ? current : "u0";
+  const categories = appState?.categories || [];
+  const catOptions = categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  document.getElementById("ctrl-declared").innerHTML = catOptions;
+  const regCategory = document.getElementById("reg-category");
+  if (regCategory && catOptions) {
+    regCategory.innerHTML = catOptions;
+  }
 
-  document.getElementById("ctrl-declared").innerHTML = appState.categories
-    .map((c) => `<option value="${c}">${c}</option>`)
-    .join("");
-
-  document.getElementById("ctrl-allow-cats").innerHTML = appState.categories
+  document.getElementById("ctrl-allow-cats").innerHTML = categories
     .map(
       (c) =>
-        `<label class="chip-check"><input type="checkbox" value="${c}" class="allow-cat-cb" /> ${c}</label>`
+        `<label class="chip-check"><input type="checkbox" value="${escapeHtml(c)}" class="allow-cat-cb" /> ${escapeHtml(c)}</label>`
     )
     .join("");
 
+  renderDemoAccountChips();
+  syncAuthUI();
+}
+
+function renderDemoAccountChips() {
+  const wrap = document.getElementById("auth-demo-chips");
+  if (!wrap) return;
+  const list =
+    appState?.auth?.demo_accounts && appState.auth.demo_accounts.length
+      ? appState.auth.demo_accounts
+      : Object.entries(SHOPPER_NAMES).map(([uid, name]) => ({
+          username: name.toLowerCase(),
+          name,
+          user_id: uid,
+        }));
+  wrap.innerHTML = list
+    .map(
+      (acc) =>
+        `<button type="button" class="chip-btn demo-login-chip" data-username="${escapeHtml(acc.username)}">${escapeHtml(acc.name)} (@${escapeHtml(acc.username)})</button>`
+    )
+    .join("");
+  wrap.querySelectorAll(".demo-login-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const uname = btn.dataset.username;
+      document.getElementById("login-username").value = uname;
+      document.getElementById("login-password").value = "demo123";
+      performLogin(uname, "demo123");
+    });
+  });
+}
+
+function syncAuthUI() {
+  const authUser = appState?.auth?.authenticated ? appState.auth.user : null;
+  const topGuest = document.getElementById("auth-topbar-guest");
+  const topUser = document.getElementById("auth-topbar-user");
+  const topPill = document.getElementById("auth-user-pill");
+  const sideGuest = document.getElementById("sidebar-auth-guest");
+  const sideUser = document.getElementById("sidebar-user-profile");
+  const sideHeading = document.getElementById("sidebar-heading");
+  const reopenSummary = document.getElementById("reopen-shopper-summary");
+
+  if (topGuest) topGuest.hidden = Boolean(authUser);
+  if (topUser) topUser.hidden = !authUser;
+  if (topPill && authUser) {
+    topPill.textContent = authUser.name || `@${authUser.username}`;
+    topPill.title = `${authUser.name} (@${authUser.username})`;
+  }
+  if (sideGuest) sideGuest.hidden = Boolean(authUser);
+  if (sideUser) sideUser.hidden = !authUser;
+  if (sideHeading) sideHeading.textContent = authUser ? "My Profile" : "Account";
+
+  if (!authUser) {
+    if (reopenSummary) {
+      reopenSummary.textContent = "Guest visitor · Sign in for personalized picks";
+    }
+    syncAllCustomSelects();
+    return;
+  }
+
+  document.getElementById("account-display-name").textContent = authUser.name || shopperName(authUser.user_id);
+  document.getElementById("account-username").textContent = `@${authUser.username}`;
   syncActiveUserSidebar();
 }
 
 function syncActiveUserSidebar() {
-  const uid = document.getElementById("chat-user-select").value;
-  const user = appState.users[uid];
-  if (!user) return;
+  const uid = activeUserId();
+  const user = activeUser();
+  if (!uid || !user) return;
 
   document.getElementById("ctrl-budget").value = user.budget;
   document.getElementById("ctrl-region").value = user.region;
@@ -221,6 +330,11 @@ function syncActiveUserSidebar() {
       <span>Satisfaction: <strong>${(user.satisfaction * 100).toFixed(0)}%</strong></span>
     </div>
   `;
+
+  const reopenSummary = document.getElementById("reopen-shopper-summary");
+  if (reopenSummary) {
+    reopenSummary.textContent = `${shopperName(uid)} · ${user.persona.decision_style.replace(/_/g, " ")} · Budget ${user.budget} · ${user.region}`;
+  }
 
   document.getElementById("user-beliefs-bars").innerHTML = appState.categories
     .map((cat) => {
@@ -241,6 +355,92 @@ function syncActiveUserSidebar() {
   syncAllCustomSelects();
 }
 
+function itemAvailabilityTag(item, user) {
+  if (item.stock <= 0) return { label: "Out of stock", cls: "badge-err" };
+  if (!user) return null;
+  if (!item.regions.includes(user.region)) return { label: `${item.regions.join("/")} only`, cls: "badge-warn" };
+  if (item.price > user.budget) return { label: `Over ${user.budget} budget`, cls: "badge-neutral" };
+  if (user.allowed_categories.length && !user.allowed_categories.includes(item.category)) {
+    return { label: "Outside filter", cls: "badge-neutral" };
+  }
+  return null;
+}
+
+function renderStoreCategoryPills() {
+  const container = document.getElementById("store-category-tabs");
+  const cats = ["all", ...(appState?.categories || [])];
+  container.innerHTML = cats
+    .map(
+      (c) =>
+        `<button type="button" class="cat-pill ${activeStoreCategory === c ? "active" : ""}" data-cat="${escapeHtml(c)}">${
+          c === "all" ? "All Products" : escapeHtml(c)
+        }</button>`
+    )
+    .join("");
+  container.querySelectorAll(".cat-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeStoreCategory = btn.dataset.cat;
+      renderStoreCategoryPills();
+      renderStoreCatalogGrid();
+    });
+  });
+}
+
+function renderStoreCatalogGrid() {
+  if (!appState) return;
+  const user = activeUser();
+  const query = (document.getElementById("store-search-input").value || "").trim().toLowerCase();
+  const sortBy = document.getElementById("store-sort").value;
+
+  let items = appState.items.filter((i) => {
+    if (activeStoreCategory !== "all" && i.category !== activeStoreCategory) return false;
+    if (query) {
+      const mName = merchantName(i.merchant).toLowerCase();
+      const title = cleanProductTitle(i.name).toLowerCase();
+      if (!title.includes(query) && !i.category.includes(query) && !mName.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (sortBy === "price-asc") items.sort((a, b) => a.price - b.price);
+  else if (sortBy === "price-desc") items.sort((a, b) => b.price - a.price);
+  else if (sortBy === "popular") items.sort((a, b) => b.popularity - a.popularity);
+  else items.sort((a, b) => a.id.localeCompare(b.id));
+
+  document.getElementById("store-catalog-count").textContent = `${items.length} products available to browse`;
+  document.getElementById("store-catalog-grid").innerHTML = items.length
+    ? items
+        .map((item) => {
+          const title = cleanProductTitle(item.name);
+          const seller = merchantName(item.merchant);
+          const avail = itemAvailabilityTag(item, user);
+          const badgeHtml = item.promo_label
+            ? `<span class="badge badge-warn item-thumb-badge">${escapeHtml(item.promo_label)}</span>`
+            : avail
+            ? `<span class="badge ${avail.cls} item-thumb-badge">${escapeHtml(avail.label)}</span>`
+            : "";
+          return `
+            <article class="item-card" onclick="openProductDetail('${escapeHtml(item.id)}')">
+              <div class="item-thumb">
+                ${categoryArtwork(item.category)}
+                ${badgeHtml}
+              </div>
+              <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(seller)}</div>
+              <div class="item-head">
+                <div class="item-title">${escapeHtml(title)}</div>
+                <div class="item-price">${item.price.toFixed(2)}</div>
+              </div>
+              <div class="item-sub">
+                <span>${item.stock} in stock</span>·
+                <span>${item.popularity} pop</span>
+              </div>
+            </article>
+          `;
+        })
+        .join("")
+    : `<p class="muted">No products match that filter.</p>`;
+}
+
 function shopperReasonText(item, rawExp, favorite, budget, isLiveLlm) {
   if (isLiveLlm && rawExp && !rawExp.includes("Graph path:")) {
     return rawExp;
@@ -252,54 +452,61 @@ function shopperReasonText(item, rawExp, favorite, budget, isLiveLlm) {
   return item.promo_label ? `${base} Includes ${item.promo_label}.` : base;
 }
 
-function renderChatResult(data) {
+function renderChatResult(data, showBanner = true) {
   const dec = data.decision;
   const exp = data.explanation;
-  const uid = document.getElementById("chat-user-select").value;
+  const uid = activeUserId() || "u0";
   const user = appState.users[uid];
   const isLiveLlm = exp.generation_mode && exp.generation_mode !== "structured_fallback";
 
-  const clarHtml = exp.clarification_question
-    ? `<div class="clarification-box"><strong>Quick question:</strong> ${escapeHtml(exp.clarification_question)}</div>`
-    : "";
+  const area = document.getElementById("chat-response-area");
+  if (showBanner) {
+    const clarHtml = exp.clarification_question
+      ? `<div class="clarification-box"><strong>Quick question:</strong> ${escapeHtml(exp.clarification_question)}</div>`
+      : "";
 
-  let summaryTitle = "Top picks for you";
-  let summaryBody = `Showing ${dec.items.length} available options deliverable to ${user.region} within your ${user.budget.toFixed(0)} budget.`;
-  if (isLiveLlm) {
-    summaryTitle = exp.headline;
-    summaryBody = exp.overall_reasoning;
-  } else if (dec.status === "information_action") {
-    summaryTitle = dec.intent === "ask_preference" ? "Let's narrow it down" : "Taking a quick breather";
-    summaryBody = "Tell us a category or price limit you'd like to explore next.";
-  } else if (!dec.items.length) {
-    summaryTitle = "No products match these filters";
-    summaryBody = `Nothing currently fits a ${user.budget.toFixed(0)} budget in ${user.region}. Try adjusting your budget or categories.`;
+    let summaryTitle = "Top picks for you";
+    let summaryBody = `Showing ${dec.items.length} available options deliverable to ${user.region} within your ${user.budget.toFixed(0)} budget.`;
+    if (isLiveLlm) {
+      summaryTitle = exp.headline;
+      summaryBody = exp.overall_reasoning;
+    } else if (dec.status === "information_action") {
+      summaryTitle = dec.intent === "ask_preference" ? "Let's narrow it down" : "Taking a quick breather";
+      summaryBody = "Tell us a category or price limit you'd like to explore next.";
+    } else if (!dec.items.length) {
+      summaryTitle = "No products match these filters";
+      summaryBody = `Nothing currently fits a ${user.budget.toFixed(0)} budget in ${user.region}. Try adjusting your budget or categories.`;
+    } else {
+      const strategyTag =
+        {
+          popular: "popular favorites",
+          personalized: "your best matches",
+          diverse: "a balanced mix across categories",
+          fair: "a mix highlighting smaller sellers",
+          explore: "new discoveries to explore",
+        }[dec.strategy] || "tailored picks";
+      summaryTitle = `Top ${dec.items.length} picks for ${shopperName(uid)}`;
+      summaryBody = `Curated as ${strategyTag}, deliverable to ${user.region} under ${user.budget.toFixed(0)}.`;
+    }
+
+    area.style.display = "block";
+    area.innerHTML = `
+      <div class="card-top" style="margin-bottom:6px">
+        <h2>${escapeHtml(summaryTitle)}</h2>
+        <span id="chat-feedback-note" class="badge badge-neutral" style="display:none"></span>
+      </div>
+      <p class="muted">${escapeHtml(summaryBody)}</p>
+      ${clarHtml}
+    `;
   } else {
-    const strategyTag = {
-      popular: "popular favorites",
-      personalized: "your best matches",
-      diverse: "a balanced mix across categories",
-      fair: "a mix highlighting smaller sellers",
-      explore: "new discoveries to explore",
-    }[dec.strategy] || "tailored picks";
-    summaryTitle = `Top ${dec.items.length} picks for you`;
-    summaryBody = `Curated as ${strategyTag}, deliverable to ${user.region} under ${user.budget.toFixed(0)}.`;
+    area.style.display = "none";
   }
 
-  const area = document.getElementById("chat-response-area");
-  area.style.display = "block";
-  area.innerHTML = `
-    <div class="card-top" style="margin-bottom:6px">
-      <h2>${escapeHtml(summaryTitle)}</h2>
-      <span id="chat-feedback-note" class="badge badge-neutral" style="display:none"></span>
-    </div>
-    <p class="muted">${escapeHtml(summaryBody)}</p>
-    ${clarHtml}
-  `;
+  document.getElementById("rec-shelf-subtitle").textContent = `Tailored for ${shopperName(uid)} (${dec.strategy})`;
 
   const cardsWrap = document.getElementById("slate-cards");
   if (!dec.items.length) {
-    cardsWrap.innerHTML = "";
+    cardsWrap.innerHTML = `<p class="muted">No products satisfied the current filters. Try browsing all items below or adjusting your budget.</p>`;
   } else {
     const itemsById = Object.fromEntries(appState.items.map((i) => [i.id, i]));
     const favorite = dec.favorite_category || user.declared_category;
@@ -307,36 +514,27 @@ function renderChatResult(data) {
       .map((iid) => {
         const item = itemsById[iid];
         const sellerName = merchantName(item.merchant);
-        const cleanTitle = item.name.replace(/\s*-\s*seller\s*\d+$/i, "");
+        const cleanTitle = cleanProductTitle(item.name);
         const reason = shopperReasonText(item, exp.item_explanations[iid], favorite, user.budget, isLiveLlm);
         const promoTag = item.promo_label
-          ? `<span class="badge badge-warn">${escapeHtml(item.promo_label)}</span>`
+          ? `<span class="badge badge-warn item-thumb-badge">${escapeHtml(item.promo_label)}</span>`
           : "";
         return `
-          <article class="item-card">
+          <article class="item-card" onclick="openProductDetail('${escapeHtml(iid)}')">
+            <div class="item-thumb">
+              ${categoryArtwork(item.category)}
+              ${promoTag}
+            </div>
             <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(sellerName)}</div>
             <div class="item-head">
               <div class="item-title">${escapeHtml(cleanTitle)}</div>
               <div class="item-price">${item.price.toFixed(2)}</div>
             </div>
-            <div class="item-sub">
-              <span>${item.stock} in stock</span>
-              ${promoTag}
-            </div>
             <p class="item-explain">${escapeHtml(reason)}</p>
-
-            <div class="fb-bar">
+            <div class="fb-bar" onclick="event.stopPropagation()">
               <button class="btn btn-sm btn-primary" onclick="sendFeedback('${iid}','purchase')">Buy</button>
               <button class="btn btn-sm btn-secondary" onclick="sendFeedback('${iid}','like')">Like</button>
-              <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','reject')">Reject</button>
-              <details class="fb-more">
-                <summary>⋯</summary>
-                <div class="fb-more-menu">
-                  <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','click')">Click</button>
-                  <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','purchase',true)">Gift</button>
-                  <button class="btn btn-sm btn-outline" onclick="sendFeedback('${iid}','review',false,0.15)">Low Review</button>
-                </div>
-              </details>
+              <button class="btn btn-sm btn-outline" onclick="openProductDetail('${escapeHtml(iid)}')">Details</button>
             </div>
           </article>
         `;
@@ -344,7 +542,10 @@ function renderChatResult(data) {
       .join("");
   }
 
-  // Populate the dedicated AI Trace tab with technical pipeline diagnostics.
+  updateTraceTab(data, dec, exp);
+}
+
+function updateTraceTab(data, dec, exp) {
   const renderChain = (steps) =>
     `<div class="step-chain">${steps
       .map((s) => `<span class="step-pill">${escapeHtml(s)}</span>`)
@@ -352,9 +553,10 @@ function renderChatResult(data) {
 
   const slate = dec.slate || {};
   const plan = dec.plan || {};
-  const rej = Object.entries(slate.rejected || {})
-    .map(([k, v]) => `${escapeHtml(k)}: ${v}`)
-    .join(", ") || "none";
+  const rej =
+    Object.entries(slate.rejected || {})
+      .map(([k, v]) => `${escapeHtml(k)}: ${v}`)
+      .join(", ") || "none";
   const pathList = Object.entries(dec.paths || {})
     .map(([id, p]) => `<div style="margin-bottom:6px"><code>${escapeHtml(id)}</code>${renderChain(p)}</div>`)
     .join("");
@@ -399,7 +601,7 @@ function renderChatResult(data) {
       <h3 class="section-title">Campaign Plan &amp; RL Policy</h3>
       <dl class="kv-list">
         <dt>Campaign Intent</dt><dd>${escapeHtml(dec.intent)}</dd>
-        <dt>Plan Sequence</dt><dd>${renderChain((plan.actions && plan.actions.length) ? plan.actions : [dec.intent])}</dd>
+        <dt>Plan Sequence</dt><dd>${renderChain(plan.actions && plan.actions.length ? plan.actions : [dec.intent])}</dd>
         <dt>Replan Reasons</dt><dd>${escapeHtml((plan.reasons || []).join(", ") || "steady_state")}</dd>
         <dt>RL State Key</dt><dd><code>${escapeHtml(dec.state)}</code></dd>
         <dt>Chosen Strategy</dt><dd>${escapeHtml(dec.strategy)}</dd>
@@ -431,8 +633,252 @@ function renderChatResult(data) {
   `;
 }
 
+async function openProductDetail(itemId) {
+  currentDetailItemId = itemId;
+  const uid = activeUserId();
+  const user = activeUser();
+
+  let detail = null;
+  try {
+    const qs = uid ? `?user_id=${encodeURIComponent(uid)}` : "";
+    detail = await api(`/api/item/${encodeURIComponent(itemId)}${qs}`);
+  } catch {
+    const item = appState.items.find((i) => i.id === itemId);
+    if (!item) return;
+    const related = appState.items
+      .filter((other) => other.id !== itemId && !itemAvailabilityTag(other, user))
+      .slice(0, 4)
+      .map((other) => ({ ...other, merchant_name: merchantName(other.merchant) }));
+    detail = {
+      item: { ...item, merchant_name: merchantName(item.merchant) },
+      prediction: { reliability: item.merchant_reliability, quality: item.claimed_quality },
+      ineligible_reasons: user && itemAvailabilityTag(item, user) ? [itemAvailabilityTag(item, user).label] : [],
+      reviews: [],
+      related_items: related,
+    };
+  }
+
+  switchTab("chat");
+  document.getElementById("store-list-view").style.display = "none";
+  document.getElementById("product-detail-view").style.display = "block";
+  renderProductDetail(detail);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+window.openProductDetail = openProductDetail;
+
+function closeProductDetail() {
+  currentDetailItemId = null;
+  document.getElementById("product-detail-view").style.display = "none";
+  document.getElementById("store-list-view").style.display = "block";
+}
+
+function renderProductDetail(detail) {
+  const item = detail.item;
+  const title = cleanProductTitle(item.name);
+  const seller = merchantName(item.merchant);
+  const rel = ((detail.prediction?.reliability ?? item.merchant_reliability ?? 0.6) * 100).toFixed(0);
+  const regionsText = item.regions.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join(", ");
+  const promoHtml = item.promo_label ? `<span class="badge badge-warn">${escapeHtml(item.promo_label)}</span>` : "";
+  const ineligibleHtml =
+    detail.ineligible_reasons && detail.ineligible_reasons.length
+      ? `<div class="detail-notice">Not eligible for current shopper filters: <strong>${escapeHtml(detail.ineligible_reasons.join(", "))}</strong>.</div>`
+      : "";
+
+  document.getElementById("detail-breadcrumb").textContent = `${item.category.toUpperCase()} / ${title}`;
+  const uid = activeUserId();
+  const shopper = activeUser();
+  const shopperPill = document.getElementById("detail-shopper-pill");
+  if (shopperPill) {
+    if (shopper && uid) {
+      shopperPill.textContent = `Signed in as ${shopperName(uid)} · ${shopper.region} · Budget ${shopper.budget}`;
+      shopperPill.style.cursor = "default";
+      shopperPill.onclick = null;
+    } else {
+      shopperPill.textContent = "Guest visitor · Sign in to shop";
+      shopperPill.style.cursor = "pointer";
+      shopperPill.onclick = () => openAuthModal("login", "Sign in to see personalized eligibility and shop.");
+    }
+  }
+
+  const reviewsHtml =
+    detail.reviews && detail.reviews.length
+      ? detail.reviews
+          .map((r) => {
+            const stars = Math.max(1, Math.min(5, Math.round(r.rating * 5)));
+            return `
+              <div class="review-card">
+                <div class="review-head">
+                  <strong>${escapeHtml(shopperName(r.user_id))} · ${"★".repeat(stars)}${"☆".repeat(5 - stars)}</strong>
+                  <span>${r.verified ? `<span class="badge badge-success">Verified</span>` : ""}</span>
+                </div>
+                <p class="muted">${escapeHtml(r.comment || (r.rating >= 0.6 ? "Satisfied with quality and delivery." : "Reported quality or fulfillment issue."))}</p>
+              </div>
+            `;
+          })
+          .join("")
+      : `<p class="muted">No reviews yet. Be the first shopper to review this item.</p>`;
+
+  const relatedHtml =
+    detail.related_items && detail.related_items.length
+      ? detail.related_items
+          .map(
+            (relItem) => `
+          <article class="item-card" onclick="openProductDetail('${escapeHtml(relItem.id)}')">
+            <div class="item-thumb">${categoryArtwork(relItem.category)}</div>
+            <div class="item-eyebrow">${escapeHtml(relItem.category)} · ${escapeHtml(merchantName(relItem.merchant))}</div>
+            <div class="item-head">
+              <div class="item-title">${escapeHtml(cleanProductTitle(relItem.name))}</div>
+              <div class="item-price">${relItem.price.toFixed(2)}</div>
+            </div>
+            <div class="item-sub"><span>${relItem.stock} in stock</span></div>
+          </article>
+        `
+          )
+          .join("")
+      : `<p class="muted">No similar eligible items found for current filters.</p>`;
+
+  document.getElementById("product-detail-body").innerHTML = `
+    <div class="card">
+      <div class="detail-hero">
+        <div class="detail-showcase">
+          ${categoryArtwork(item.category)}
+          ${item.promo_label ? `<span class="badge badge-warn item-thumb-badge">${escapeHtml(item.promo_label)}</span>` : ""}
+        </div>
+        <div>
+          <div class="item-eyebrow">${escapeHtml(item.category)} · Sold by ${escapeHtml(seller)}</div>
+          <h2 class="detail-title">${escapeHtml(title)}</h2>
+          <div class="detail-price-row">
+            <span class="detail-price">${item.price.toFixed(2)}</span>
+            ${promoHtml}
+            <span class="badge ${item.stock > 0 ? "badge-success" : "badge-err"}">${item.stock > 0 ? `${item.stock} in stock` : "Out of stock"}</span>
+          </div>
+          <p class="muted">
+            Offered by <strong>${escapeHtml(seller)}</strong> (listing version v${item.description_version}) with ${rel}% observed fulfillment reliability.
+          </p>
+
+          <div class="detail-meta-grid">
+            <div class="detail-stat">
+              <div class="detail-stat-label">Delivery</div>
+              <div class="detail-stat-val">${escapeHtml(regionsText)}</div>
+            </div>
+            <div class="detail-stat">
+              <div class="detail-stat-label">Seller Trust</div>
+              <div class="detail-stat-val">${rel}% reliable</div>
+            </div>
+            <div class="detail-stat">
+              <div class="detail-stat-label">Popularity</div>
+              <div class="detail-stat-val">${item.popularity} interactions</div>
+            </div>
+          </div>
+
+          ${ineligibleHtml}
+
+          <div class="detail-actions">
+            <button class="btn btn-primary" ${item.stock <= 0 ? "disabled" : ""} onclick="sendDetailFeedback('${escapeHtml(item.id)}','purchase')">Buy Now</button>
+            <button class="btn btn-secondary" ${item.stock <= 0 ? "disabled" : ""} onclick="sendDetailFeedback('${escapeHtml(item.id)}','purchase',true)">Buy as Gift</button>
+            <button class="btn btn-outline" onclick="sendDetailFeedback('${escapeHtml(item.id)}','like')">Like</button>
+            <button class="btn btn-outline" onclick="sendDetailFeedback('${escapeHtml(item.id)}','reject')">Not Interested</button>
+          </div>
+          <div id="detail-feedback-toast" class="detail-toast" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card reviews-section">
+      <div class="card-top">
+        <h2>Customer Reviews</h2>
+        <span class="badge badge-neutral">${detail.reviews ? detail.reviews.length : 0} reviews</span>
+      </div>
+      <form id="detail-review-form" class="review-form" onsubmit="submitDetailReview(event, '${escapeHtml(item.id)}')">
+        <select id="detail-review-rating">
+          <option value="0.95">★★★★★ (5 / 5)</option>
+          <option value="0.80">★★★★☆ (4 / 5)</option>
+          <option value="0.60">★★★☆☆ (3 / 5)</option>
+          <option value="0.35">★★☆☆☆ (2 / 5)</option>
+          <option value="0.15">★☆☆☆☆ (1 / 5)</option>
+        </select>
+        <input id="detail-review-text" type="text" class="store-search" style="width:100%" placeholder="Write a review (low ratings prompt a seller response & offer)…" />
+        <button type="submit" class="btn btn-secondary">Post Review</button>
+      </form>
+      <div class="review-list">${reviewsHtml}</div>
+    </div>
+
+    <div class="shelf-header" style="margin-top:24px">
+      <h2>Similar &amp; Recommended</h2>
+    </div>
+    <div class="catalog-grid">${relatedHtml}</div>
+  `;
+  enhanceSelects();
+}
+
+async function sendDetailFeedback(itemId, kind, gift = false) {
+  const uid = activeUserId();
+  if (!uid) {
+    openAuthModal("login", "Sign in or create an account to purchase items or save preferences.");
+    return;
+  }
+  try {
+    const res = await api("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({ user_id: uid, item_id: itemId, kind, gift }),
+    });
+    appState = res.state;
+    renderTopStatus();
+    syncAuthUI();
+    renderStoreCatalogGrid();
+    renderCatalogTable();
+    renderFairnessAudit();
+    await openProductDetail(itemId);
+    const toast = document.getElementById("detail-feedback-toast");
+    if (toast) {
+      toast.style.display = "block";
+      toast.textContent = `Saved ${kind}${gift ? " (gift)" : ""} · Satisfaction updated to ${(res.user_satisfaction * 100).toFixed(0)}%.`;
+    }
+  } catch (err) {
+    alert(err.message);
+  }
+}
+window.sendDetailFeedback = sendDetailFeedback;
+
+async function submitDetailReview(event, itemId) {
+  event.preventDefault();
+  const uid = activeUserId();
+  if (!uid) {
+    openAuthModal("login", "Sign in or create an account to post a customer review.");
+    return;
+  }
+  const rating = Number(document.getElementById("detail-review-rating").value);
+  const reviewText = document.getElementById("detail-review-text").value.trim();
+  try {
+    const res = await api("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({ user_id: uid, item_id: itemId, kind: "review", rating, review_text: reviewText }),
+    });
+    appState = res.state;
+    renderTopStatus();
+    syncAuthUI();
+    renderStoreCatalogGrid();
+    renderCatalogTable();
+    renderFairnessAudit();
+    await openProductDetail(itemId);
+    const toast = document.getElementById("detail-feedback-toast");
+    if (toast) {
+      toast.style.display = "block";
+      const extra = res.merchant_report.actions.length ? ` · ${res.merchant_report.summary}` : "";
+      toast.textContent = `Review posted${extra}`;
+    }
+  } catch (err) {
+    alert(err.message);
+  }
+}
+window.submitDetailReview = submitDetailReview;
+
 async function sendFeedback(itemId, kind, gift = false, rating = null) {
-  const uid = document.getElementById("chat-user-select").value;
+  const uid = activeUserId();
+  if (!uid) {
+    openAuthModal("login", "Sign in or create an account to buy or like products.");
+    return;
+  }
   try {
     const res = await api("/api/feedback", {
       method: "POST",
@@ -440,7 +886,8 @@ async function sendFeedback(itemId, kind, gift = false, rating = null) {
     });
     appState = res.state;
     renderTopStatus();
-    syncActiveUserSidebar();
+    syncAuthUI();
+    renderStoreCatalogGrid();
     renderCatalogTable();
     renderFairnessAudit();
     const noteEl = document.getElementById("chat-feedback-note");
@@ -454,6 +901,67 @@ async function sendFeedback(itemId, kind, gift = false, rating = null) {
   }
 }
 window.sendFeedback = sendFeedback;
+
+function renderGuestRecommendedShelf() {
+  if (!appState) return;
+  document.getElementById("chat-response-area").style.display = "none";
+  document.getElementById("rec-shelf-subtitle").textContent = "Popular highlights · Sign in for personalized picks";
+  const topItems = appState.items
+    .filter((i) => i.stock > 0)
+    .slice()
+    .sort((a, b) => b.popularity - a.popularity || a.price - b.price)
+    .slice(0, 3);
+  document.getElementById("slate-cards").innerHTML = topItems
+    .map((item) => {
+      const sellerName = merchantName(item.merchant);
+      const cleanTitle = cleanProductTitle(item.name);
+      const promoTag = item.promo_label
+        ? `<span class="badge badge-warn item-thumb-badge">${escapeHtml(item.promo_label)}</span>`
+        : "";
+      return `
+        <article class="item-card" onclick="openProductDetail('${escapeHtml(item.id)}')">
+          <div class="item-thumb">
+            ${categoryArtwork(item.category)}
+            ${promoTag}
+          </div>
+          <div class="item-eyebrow">${escapeHtml(item.category)} · ${escapeHtml(sellerName)}</div>
+          <div class="item-head">
+            <div class="item-title">${escapeHtml(cleanTitle)}</div>
+            <div class="item-price">${item.price.toFixed(2)}</div>
+          </div>
+          <p class="item-explain">Popular in ${escapeHtml(item.category)} (${item.popularity} interactions). Sign in to personalize.</p>
+          <div class="fb-bar" onclick="event.stopPropagation()">
+            <button class="btn btn-sm btn-primary" onclick="sendFeedback('${escapeHtml(item.id)}','purchase')">Buy</button>
+            <button class="btn btn-sm btn-secondary" onclick="sendFeedback('${escapeHtml(item.id)}','like')">Like</button>
+            <button class="btn btn-sm btn-outline" onclick="openProductDetail('${escapeHtml(item.id)}')">Details</button>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+async function loadRecommendedShelf() {
+  const uid = activeUserId();
+  if (!uid) {
+    renderGuestRecommendedShelf();
+    return;
+  }
+  try {
+    const data = await api(`/api/recommendations/${encodeURIComponent(uid)}`);
+    renderChatResult(data, false);
+  } catch {
+    try {
+      const data = await api("/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ user_id: uid, message: "Recommend top options within my budget" }),
+      });
+      renderChatResult(data, false);
+    } catch {
+      renderGuestRecommendedShelf();
+    }
+  }
+}
 
 function renderArena(data) {
   const m = data.metrics || {};
@@ -644,9 +1152,9 @@ function renderCatalogTable() {
         ${rows
           .map(
             (i) => `
-            <tr>
+            <tr class="clickable-row" onclick="openProductDetail('${escapeHtml(i.id)}')">
               <td><code>${escapeHtml(i.id)}</code></td>
-              <td>${escapeHtml(i.name.replace(/\s*-\s*seller\s*\d+$/i, ""))} ${i.promo_label ? `<span class="badge badge-warn">${escapeHtml(i.promo_label)}</span>` : ""}</td>
+              <td>${escapeHtml(cleanProductTitle(i.name))} ${i.promo_label ? `<span class="badge badge-warn">${escapeHtml(i.promo_label)}</span>` : ""}</td>
               <td>${escapeHtml(i.category)}</td>
               <td>${escapeHtml(merchantName(i.merchant))}</td>
               <td>${i.price.toFixed(2)}</td>
@@ -730,6 +1238,8 @@ async function loadInitialState() {
   appState = await api("/api/state");
   renderTopStatus();
   renderUserControls();
+  renderStoreCategoryPills();
+  renderStoreCatalogGrid();
   renderCatalogFilters();
   renderCatalogTable();
   renderEvaluationPanel();
@@ -737,14 +1247,161 @@ async function loadInitialState() {
   document.getElementById("lab-status").textContent =
     `${appState.policy_info.states_learned} Q-states · 12 held-out seeds × 24 rounds`;
   loadTeam();
+  loadRecommendedShelf();
+}
+
+function switchAuthMode(mode) {
+  const isLogin = mode === "login";
+  document.getElementById("auth-tab-login").classList.toggle("active", isLogin);
+  document.getElementById("auth-tab-register").classList.toggle("active", !isLogin);
+  document.getElementById("auth-login-form").hidden = !isLogin;
+  document.getElementById("auth-register-form").hidden = isLogin;
+  document.getElementById("auth-modal-title").textContent = isLogin ? "Sign In" : "Create Account";
+  const errBox = document.getElementById("auth-error-box");
+  if (errBox) errBox.hidden = true;
+  syncAllCustomSelects();
+}
+
+function openAuthModal(mode = "login", reason = "") {
+  const modal = document.getElementById("auth-modal");
+  if (!modal) return;
+  modal.hidden = false;
+  switchAuthMode(mode);
+  const reasonBox = document.getElementById("auth-reason-box");
+  if (reasonBox) {
+    reasonBox.textContent = reason;
+    reasonBox.hidden = !reason;
+  }
+  const targetInput = document.getElementById(mode === "login" ? "login-username" : "reg-name");
+  if (targetInput) setTimeout(() => targetInput.focus(), 20);
+}
+window.openAuthModal = openAuthModal;
+
+function closeAuthModal() {
+  const modal = document.getElementById("auth-modal");
+  if (modal) modal.hidden = true;
+}
+
+function showAuthError(msg) {
+  const errBox = document.getElementById("auth-error-box");
+  if (!errBox) return;
+  errBox.textContent = msg;
+  errBox.hidden = false;
+}
+
+function refreshAfterAuthChange() {
+  renderTopStatus();
+  renderUserControls();
+  renderStoreCatalogGrid();
+  renderCatalogTable();
+  renderFairnessAudit();
+  if (currentDetailItemId) openProductDetail(currentDetailItemId);
+  else loadRecommendedShelf();
+}
+
+async function performLogin(username, password) {
+  try {
+    const res = await api("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    appState = res.state;
+    closeAuthModal();
+    refreshAfterAuthChange();
+  } catch (err) {
+    const msg =
+      err.status === 404
+        ? "Authentication service is not running on this server yet. Please restart python app.py."
+        : err.message;
+    showAuthError(msg);
+  }
+}
+
+async function performRegister(payload) {
+  try {
+    const res = await api("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    appState = res.state;
+    closeAuthModal();
+    refreshAfterAuthChange();
+  } catch (err) {
+    const msg =
+      err.status === 404
+        ? "Authentication service is not running on this server yet. Please restart python app.py."
+        : err.message;
+    showAuthError(msg);
+  }
+}
+
+async function logoutSession() {
+  try {
+    const res = await api("/api/auth/logout", { method: "POST" });
+    appState = res.state;
+  } catch {
+    if (appState) appState.auth = { authenticated: false, user: null, demo_accounts: appState.auth?.demo_accounts || [] };
+  }
+  refreshAfterAuthChange();
+}
+
+function setStoreSidebarOpen(isOpen) {
+  const workspace = document.getElementById("store-workspace");
+  const reopenBar = document.getElementById("sidebar-reopen-bar");
+  const sidebar = document.getElementById("store-sidebar");
+  if (!workspace || !reopenBar || !sidebar) return;
+  workspace.classList.toggle("sidebar-collapsed", !isOpen);
+  reopenBar.hidden = isOpen;
+  sidebar.setAttribute("aria-hidden", String(!isOpen));
 }
 
 function bindEvents() {
-  document.getElementById("chat-user-select").addEventListener("change", syncActiveUserSidebar);
+  document.getElementById("btn-topbar-signin").addEventListener("click", () => openAuthModal("login"));
+  document.getElementById("btn-topbar-signup").addEventListener("click", () => openAuthModal("register"));
+  document.getElementById("btn-topbar-signout").addEventListener("click", logoutSession);
+  document.getElementById("btn-sidebar-signin").addEventListener("click", () => openAuthModal("login"));
+  document.getElementById("btn-sidebar-signup").addEventListener("click", () => openAuthModal("register"));
+  document.getElementById("btn-sidebar-signout").addEventListener("click", logoutSession);
+  document.getElementById("btn-close-auth-modal").addEventListener("click", closeAuthModal);
+  document.getElementById("auth-modal-backdrop").addEventListener("click", closeAuthModal);
+  document.getElementById("auth-tab-login").addEventListener("click", () => switchAuthMode("login"));
+  document.getElementById("auth-tab-register").addEventListener("click", () => switchAuthMode("register"));
+
+  document.addEventListener("keydown", (e) => {
+    const modal = document.getElementById("auth-modal");
+    if (e.key === "Escape" && modal && !modal.hidden) closeAuthModal();
+  });
+
+  document.getElementById("auth-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const username = document.getElementById("login-username").value.trim();
+    const password = document.getElementById("login-password").value;
+    await performLogin(username, password);
+  });
+
+  document.getElementById("auth-register-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await performRegister({
+      name: document.getElementById("reg-name").value.trim(),
+      username: document.getElementById("reg-username").value.trim(),
+      password: document.getElementById("reg-password").value,
+      budget: Number(document.getElementById("reg-budget").value),
+      region: document.getElementById("reg-region").value,
+      declared_category: document.getElementById("reg-category").value,
+    });
+  });
+
+  document.getElementById("store-search-input").addEventListener("input", renderStoreCatalogGrid);
+  document.getElementById("store-sort").addEventListener("change", renderStoreCatalogGrid);
+  document.getElementById("btn-back-to-store").addEventListener("click", closeProductDetail);
+  const closeSidebarBtn = document.getElementById("btn-close-sidebar");
+  const openSidebarBtn = document.getElementById("btn-open-sidebar");
+  if (closeSidebarBtn) closeSidebarBtn.addEventListener("click", () => setStoreSidebarOpen(false));
+  if (openSidebarBtn) openSidebarBtn.addEventListener("click", () => setStoreSidebarOpen(true));
   document.getElementById("cat-filter-category").addEventListener("change", renderCatalogTable);
   document.getElementById("cat-filter-merchant").addEventListener("change", renderCatalogTable);
 
-  document.querySelectorAll(".chip-btn").forEach((btn) => {
+  document.querySelectorAll(".chip-btn:not(.demo-login-chip)").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.getElementById("chat-input").value = btn.dataset.prompt;
       document.getElementById("chat-form").requestSubmit();
@@ -753,24 +1410,30 @@ function bindEvents() {
 
   document.getElementById("btn-reset-session").addEventListener("click", async () => {
     appState = await api("/api/reset", { method: "POST" });
+    closeProductDetail();
     renderTopStatus();
     renderUserControls();
+    renderStoreCategoryPills();
+    renderStoreCatalogGrid();
     renderCatalogTable();
     renderFairnessAudit();
-    document.getElementById("slate-cards").innerHTML = "";
-    document.getElementById("chat-response-area").style.display = "none";
+    loadRecommendedShelf();
     const traceBadge = document.getElementById("trace-status-badge");
     traceBadge.textContent = "Waiting for query";
     traceBadge.className = "badge badge-neutral";
     const inspector = document.getElementById("inspector-content");
     inspector.className = "inspector-empty";
-    inspector.innerHTML = `<p class="muted">Run a search in the <strong>Recommend</strong> tab to view the underlying reasoning trace here.</p>`;
+    inspector.innerHTML = `<p class="muted">Run a search or browse in the <strong>Store</strong> tab to view the underlying reasoning trace here.</p>`;
   });
 
   document.getElementById("btn-apply-user").addEventListener("click", async () => {
-    const uid = document.getElementById("chat-user-select").value;
+    const uid = activeUserId();
+    if (!uid) {
+      openAuthModal("login", "Sign in to update your budget and category filters.");
+      return;
+    }
     const allowed = Array.from(document.querySelectorAll(".allow-cat-cb:checked")).map((c) => c.value);
-    appState = await api(`/api/user/${uid}`, {
+    appState = await api(`/api/user/${encodeURIComponent(uid)}`, {
       method: "PATCH",
       body: JSON.stringify({
         budget: Number(document.getElementById("ctrl-budget").value),
@@ -781,12 +1444,19 @@ function bindEvents() {
     });
     renderTopStatus();
     renderUserControls();
+    renderStoreCatalogGrid();
     renderFairnessAudit();
+    if (currentDetailItemId) openProductDetail(currentDetailItemId);
+    else loadRecommendedShelf();
   });
 
   document.getElementById("chat-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const uid = document.getElementById("chat-user-select").value;
+    const uid = activeUserId();
+    if (!uid) {
+      openAuthModal("login", "Sign in or create an account so the AI can tailor recommendations to your profile.");
+      return;
+    }
     const msg = document.getElementById("chat-input").value.trim();
     if (!msg) return;
     const totalBudgetRaw = document.getElementById("ctrl-total-budget").value;
@@ -803,8 +1473,9 @@ function bindEvents() {
       });
       appState = await api("/api/state");
       renderTopStatus();
-      syncActiveUserSidebar();
-      renderChatResult(res);
+      syncAuthUI();
+      renderStoreCatalogGrid();
+      renderChatResult(res, true);
       renderFairnessAudit();
     } catch (err) {
       alert(err.message);

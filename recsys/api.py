@@ -6,16 +6,19 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+
+from .auth import Account, AuthService
 
 from .evaluation import evaluate
 from .genai import PlatformCoordinatorAgent
 from .models import Catalog, load_catalog
 from .platform import Platform
 from .rl import QPolicy, STRATEGIES
+from .search import Constraints, hard_reasons
 from .simulation import Simulator, train_policy, _DEFAULT_PERSONAS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,19 +66,34 @@ def _load_or_train_policy() -> QPolicy:
 
 
 class ChatRequest(BaseModel):
-    user_id: str = "u0"
+    user_id: str | None = None
     message: str = Field(..., min_length=1, max_length=1000)
     total_budget: float | None = Field(default=None, ge=0)
     strategy_override: Literal["popular", "personalized", "diverse", "fair", "explore"] | None = None
 
 
 class FeedbackRequest(BaseModel):
-    user_id: str = "u0"
+    user_id: str | None = None
     item_id: str
     kind: Literal["click", "like", "purchase", "reject", "ignore", "review"]
     rating: float | None = Field(default=None, ge=0.0, le=1.0)
     gift: bool = False
     review_text: str = ""
+
+
+class AuthRegisterRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=32)
+    password: str = Field(..., min_length=6, max_length=128)
+    name: str = Field(..., min_length=1, max_length=60)
+    budget: float = Field(default=35.0, ge=0)
+    region: Literal["north", "south"] = "north"
+    declared_category: str = "books"
+    allowed_categories: list[str] = Field(default_factory=list)
+
+
+class AuthLoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 class UserPatchRequest(BaseModel):
@@ -130,6 +148,11 @@ class AppState:
         self.policy: QPolicy = _load_or_train_policy()
         self.coordinator = PlatformCoordinatorAgent()
         self.catalog: Catalog = _init_catalog_with_personas()
+        self.auth: AuthService = AuthService(
+            self.catalog,
+            store_path=RESULTS_DIR / "auth_users.json",
+            secret_path=RESULTS_DIR / ".auth_secret",
+        )
         self.platform: Platform = Platform(self.catalog, self.policy)
         self.interactive_round = 0
         self.arena_sim: Simulator = Simulator(seed=42, policy=self.policy)
@@ -146,6 +169,7 @@ class AppState:
 
     def reset_interactive(self) -> None:
         self.catalog = _init_catalog_with_personas()
+        self.auth.sync_accounts_to_catalog(self.catalog)
         self.platform = Platform(self.catalog, self.policy)
         self.interactive_round = 0
 
@@ -187,7 +211,47 @@ async def _no_cache_frontend(request: Request, call_next):
     return response
 
 
-def _serialize_state() -> dict:
+SESSION_COOKIE = "rec_session"
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=SESSION_COOKIE,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=state.auth.ttl_seconds,
+        path="/",
+    )
+
+
+def _clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(key=SESSION_COOKIE, path="/")
+
+
+def _get_session_account(request: Request, strict: bool = False) -> Account | None:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return None
+    account = state.auth.verify_token(token)
+    if account is None and strict:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    if account is not None:
+        state.auth.sync_accounts_to_catalog(state.catalog)
+        state.platform.beliefs.ensure_user(account.user_id, account.declared_category)
+    return account
+
+
+def _resolve_target_user_id(request: Request, requested_uid: str | None) -> str:
+    account = _get_session_account(request, strict=True)
+    if account is not None:
+        if requested_uid and requested_uid not in ("", "me") and requested_uid != account.user_id:
+            raise HTTPException(status_code=403, detail="Cannot act on behalf of another shopper account")
+        return account.user_id
+    return requested_uid or "u0"
+
+
+def _serialize_state(auth_account: Account | None = None) -> dict:
     fairness = state.coordinator.fairness.audit(state.catalog)
     users_payload = {}
     for uid, user in state.catalog.users.items():
@@ -231,6 +295,11 @@ def _serialize_state() -> dict:
             },
         },
         "evaluation": eval_summary,
+        "auth": {
+            "authenticated": auth_account is not None,
+            "user": auth_account.to_public_dict() if auth_account else None,
+            "demo_accounts": state.auth.demo_directory(state.catalog),
+        },
     }
 
 
@@ -242,9 +311,91 @@ def serve_index():
     return FileResponse(str(index_path))
 
 
+@app.get("/api/auth/me")
+def auth_me(request: Request, response: Response):
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        account = state.auth.verify_token(token)
+        if account is None:
+            res = JSONResponse(status_code=401, content={"detail": "Invalid or expired session"})
+            _clear_session_cookie(res)
+            return res
+        state.auth.sync_accounts_to_catalog(state.catalog)
+        state.platform.beliefs.ensure_user(account.user_id, account.declared_category)
+        return {
+            "authenticated": True,
+            "user": account.to_public_dict(),
+            "demo_accounts": state.auth.demo_directory(state.catalog),
+        }
+    return {
+        "authenticated": False,
+        "user": None,
+        "demo_accounts": state.auth.demo_directory(state.catalog),
+    }
+
+
+@app.post("/api/auth/register")
+def auth_register(payload: AuthRegisterRequest, response: Response):
+    try:
+        account = state.auth.register(
+            state.catalog,
+            username=payload.username,
+            password=payload.password,
+            name=payload.name,
+            budget=payload.budget,
+            region=payload.region,
+            declared_category=payload.declared_category,
+            allowed_categories=payload.allowed_categories,
+        )
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    state.platform.beliefs.ensure_user(account.user_id, account.declared_category)
+    state.platform.invalidate_graph()
+    token = state.auth.issue_token(account)
+    _set_session_cookie(response, token)
+    return {
+        "authenticated": True,
+        "user": account.to_public_dict(),
+        "state": _serialize_state(account),
+    }
+
+
+@app.post("/api/auth/login")
+def auth_login(payload: AuthLoginRequest, response: Response):
+    account = state.auth.authenticate(payload.username, payload.password)
+    if account is None:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    state.auth.sync_accounts_to_catalog(state.catalog)
+    state.platform.beliefs.ensure_user(account.user_id, account.declared_category)
+    token = state.auth.issue_token(account)
+    _set_session_cookie(response, token)
+    return {
+        "authenticated": True,
+        "user": account.to_public_dict(),
+        "state": _serialize_state(account),
+    }
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request, response: Response):
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        state.auth.revoke_token(token)
+    _clear_session_cookie(response)
+    return {
+        "authenticated": False,
+        "user": None,
+        "state": _serialize_state(None),
+    }
+
+
 @app.get("/api/state")
-def get_state():
-    return _serialize_state()
+def get_state(request: Request):
+    account = _get_session_account(request, strict=False)
+    return _serialize_state(account)
 
 
 @app.get("/api/team")
@@ -252,17 +403,133 @@ def get_team():
     return {"group": "Group 13", "members": _load_team_members()}
 
 
+@app.get("/api/recommendations/{user_id}")
+def get_user_recommendations(user_id: str, request: Request, strategy_override: str | None = None):
+    target_uid = _resolve_target_user_id(request, user_id)
+    if target_uid not in state.catalog.users:
+        raise HTTPException(status_code=404, detail=f"Unknown user '{target_uid}'")
+    user = state.catalog.users[target_uid]
+    decision = state.platform.recommend(
+        user,
+        strategy_override=strategy_override,
+        allow_info_actions=False,
+    )
+    fairness = state.coordinator.fairness.audit(state.catalog)
+    explanation = state.coordinator.recommender.explain_decision(
+        user, decision, state.catalog, fairness_audit=fairness
+    )
+    return {
+        "decision": decision,
+        "explanation": explanation,
+        "fairness_audit": fairness,
+        "coordination_log": [
+            f"Storefront recommendations for {user.name or user.id}: strategy={decision['strategy']}, status={decision['status']}.",
+            f"FairnessAgent: status={fairness['status']} (Jain={fairness['merchant_jain']:.2f}).",
+        ],
+    }
+
+
+@app.get("/api/item/{item_id}")
+def get_item_details(item_id: str, request: Request, user_id: str | None = None):
+    if item_id not in state.catalog.items:
+        raise HTTPException(status_code=404, detail=f"Unknown item '{item_id}'")
+    account = _get_session_account(request, strict=True)
+    if account is not None:
+        if user_id and user_id not in ("", "me") and user_id != account.user_id:
+            raise HTTPException(status_code=403, detail="Cannot view shopper-specific eligibility for another user")
+        resolved_uid = account.user_id
+    else:
+        resolved_uid = user_id
+
+    if resolved_uid is not None and resolved_uid not in state.catalog.users:
+        raise HTTPException(status_code=404, detail=f"Unknown user '{resolved_uid}'")
+
+    item = state.catalog.items[item_id]
+    user = state.catalog.users[resolved_uid] if resolved_uid is not None else None
+    merchant = state.catalog.merchants[item.merchant]
+    prediction = state.platform.beliefs.predict(user, item) if user is not None else None
+    ineligible = hard_reasons(item, user, Constraints()) if user is not None else []
+    paths = state.platform._get_graph().retrieve(user.id) if user is not None else {}
+
+    related_cats = {item.category}
+    for a, b in state.catalog.related_categories:
+        if a == item.category:
+            related_cats.add(b)
+        elif b == item.category:
+            related_cats.add(a)
+
+    candidates = []
+    for other in state.catalog.items.values():
+        if other.id == item.id:
+            continue
+        if user is not None:
+            if hard_reasons(other, user, Constraints()):
+                continue
+            p = state.platform.beliefs.predict(user, other)
+            prob = p["purchase_probability"]
+        else:
+            if other.stock <= 0:
+                continue
+            prob = min(0.95, 0.2 + other.popularity / 500.0)
+        cat_bonus = 0.25 if other.category == item.category else (0.12 if other.category in related_cats else 0.0)
+        candidates.append((prob + cat_bonus, other, prob))
+    candidates.sort(key=lambda row: (-row[0], row[1].id))
+
+    reviews = []
+    for ev in reversed(state.catalog.interactions):
+        if ev.item == item_id and ev.kind == "review" and ev.rating is not None:
+            reviewer = state.catalog.users.get(ev.user)
+            reviews.append(
+                {
+                    "user_id": ev.user,
+                    "user_name": reviewer.name if reviewer and reviewer.name else ev.user,
+                    "rating": ev.rating,
+                    "verified": ev.verified,
+                    "gift": ev.gift,
+                    "fulfilled": ev.fulfilled,
+                    "round": ev.round,
+                    "comment": ev.comment,
+                }
+            )
+
+    return {
+        "item": {
+            **asdict(item),
+            "merchant_name": merchant.name,
+            "merchant_reliability": round(state.platform.beliefs.reliability[merchant.id].mean, 4),
+            "claim_credibility": round(state.platform.beliefs.claims[merchant.id].mean, 4),
+        },
+        "merchant": asdict(merchant),
+        "prediction": prediction,
+        "ineligible_reasons": ineligible,
+        "graph_path": paths.get(item_id, []),
+        "reviews": reviews,
+        "related_items": [
+            {
+                **asdict(other),
+                "merchant_name": state.catalog.merchants[other.merchant].name,
+                "match_probability": round(prob, 4),
+            }
+            for _, other, prob in candidates[:4]
+        ],
+    }
+
+
 @app.post("/api/reset")
-def reset_session():
+def reset_session(request: Request):
+    account = _get_session_account(request, strict=False)
     state.reset_interactive()
-    return _serialize_state()
+    if account is not None:
+        state.platform.beliefs.ensure_user(account.user_id, account.declared_category)
+    return _serialize_state(account)
 
 
 @app.patch("/api/user/{user_id}")
-def update_user(user_id: str, payload: UserPatchRequest):
-    if user_id not in state.catalog.users:
-        raise HTTPException(status_code=404, detail=f"Unknown user '{user_id}'")
-    user = state.catalog.users[user_id]
+def update_user(user_id: str, payload: UserPatchRequest, request: Request):
+    target_uid = _resolve_target_user_id(request, user_id)
+    if target_uid not in state.catalog.users:
+        raise HTTPException(status_code=404, detail=f"Unknown user '{target_uid}'")
+    user = state.catalog.users[target_uid]
     if payload.budget is not None:
         user.budget = payload.budget
     if payload.region is not None:
@@ -277,7 +544,9 @@ def update_user(user_id: str, payload: UserPatchRequest):
         if invalid:
             raise HTTPException(status_code=400, detail=f"Unknown categories: {invalid}")
         user.allowed_categories = payload.allowed_categories
-    return _serialize_state()
+    state.auth.update_account_profile(user)
+    account = _get_session_account(request, strict=False)
+    return _serialize_state(account)
 
 
 @app.post("/api/llm/config")
@@ -297,10 +566,11 @@ def test_llm():
 
 
 @app.post("/api/chat")
-def chat_recommend(payload: ChatRequest):
-    if payload.user_id not in state.catalog.users:
-        raise HTTPException(status_code=404, detail=f"Unknown user '{payload.user_id}'")
-    user = state.catalog.users[payload.user_id]
+def chat_recommend(payload: ChatRequest, request: Request):
+    target_uid = _resolve_target_user_id(request, payload.user_id)
+    if target_uid not in state.catalog.users:
+        raise HTTPException(status_code=404, detail=f"Unknown user '{target_uid}'")
+    user = state.catalog.users[target_uid]
     result = state.coordinator.handle_chat_turn(
         state.platform,
         user,
@@ -316,12 +586,13 @@ def chat_recommend(payload: ChatRequest):
 
 
 @app.post("/api/feedback")
-def submit_feedback(payload: FeedbackRequest):
-    if payload.user_id not in state.catalog.users:
-        raise HTTPException(status_code=404, detail=f"Unknown user '{payload.user_id}'")
+def submit_feedback(payload: FeedbackRequest, request: Request):
+    target_uid = _resolve_target_user_id(request, payload.user_id)
+    if target_uid not in state.catalog.users:
+        raise HTTPException(status_code=404, detail=f"Unknown user '{target_uid}'")
     if payload.item_id not in state.catalog.items:
         raise HTTPException(status_code=404, detail=f"Unknown item '{payload.item_id}'")
-    user = state.catalog.users[payload.user_id]
+    user = state.catalog.users[target_uid]
     state.interactive_round += 1
     result = state.coordinator.handle_feedback_turn(
         state.platform,
@@ -333,7 +604,8 @@ def submit_feedback(payload: FeedbackRequest):
         review_text=payload.review_text,
         round_no=state.interactive_round,
     )
-    result["state"] = _serialize_state()
+    account = _get_session_account(request, strict=False)
+    result["state"] = _serialize_state(account)
     return result
 
 
