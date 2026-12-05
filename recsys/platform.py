@@ -108,8 +108,10 @@ class Platform:
             popularity = (item.popularity + 1) / max_pop
             fair = 1 / (1 + self.catalog.merchants[item.merchant].exposure - min_exposure)
             novelty = float(item.category not in user.recent_categories[-6:])
+            hops = max(1, len(paths[item.id]) - 1)
+            proximity = 1.0 / hops
             risk = p["risk_lower_bound"] if self.use_uncertainty else 0.5
-            relevance = p["purchase_probability"] * 2 + 0.3 * risk + 0.20 * p["quality"]
+            relevance = p["purchase_probability"] * 2 + 0.3 * risk + 0.20 * p["quality"] + 0.12 * proximity
             choices = {
                 "popular": popularity,
                 "personalized": relevance - repetition,

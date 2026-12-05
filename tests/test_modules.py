@@ -38,6 +38,17 @@ class SearchTests(unittest.TestCase):
         self.assertIn("item:i110", graph.edges["user:u0"])
         self.assertIn("item:i110", graph.edges["review:0"])
 
+    def test_negative_interactions_do_not_create_positive_graph_shortcuts(self):
+        self.catalog.interactions.extend([
+            Interaction("u0", "i110", "reject", 1),
+            Interaction("u0", "i220", "review", 2, .15, True),
+            Interaction("u0", "i330", "ignore", 3),
+        ])
+        graph = RecommendationGraph(self.catalog)
+        self.assertNotIn("item:i110", graph.edges["user:u0"])
+        self.assertNotIn("item:i220", graph.edges["user:u0"])
+        self.assertNotIn("item:i330", graph.edges["user:u0"])
+
     def test_independent_hard_filters_and_no_silent_relaxation(self):
         item = self.catalog.items["i410"]
         self.user.region, self.user.budget = "south", 1

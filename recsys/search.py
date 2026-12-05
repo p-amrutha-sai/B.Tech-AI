@@ -26,9 +26,11 @@ class RecommendationGraph:
         self.edges[b].add(a)
 
     def add_interaction(self, event: Interaction) -> None:
-        """Link an observed interaction (and review node, if applicable) into the graph."""
-        self._link("user:" + event.user, "item:" + event.item)
-        if event.kind == "review":
+        """Link positive observed interactions (and favorable reviews) into the graph."""
+        if event.kind in {"purchase", "like", "click"}:
+            self._link("user:" + event.user, "item:" + event.item)
+        elif event.kind == "review" and (event.rating is None or event.rating >= 0.5):
+            self._link("user:" + event.user, "item:" + event.item)
             review = f"review:{self._review_count}"
             self._review_count += 1
             self._link(review, "user:" + event.user)
