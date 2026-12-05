@@ -187,8 +187,8 @@ class Simulator:
                     new_price=candidate.price,
                 )
 
-    def step(self, user, round_no: int, epsilon: float = 0.0, keep_trace: bool = False):
-        decision = self.platform.recommend(user, epsilon)
+    def step(self, user, round_no: int, epsilon: float = 0.0, keep_trace: bool = False, ucb_c: float = 0.0):
+        decision = self.platform.recommend(user, epsilon, ucb_c=ucb_c)
         self.decision_count += 1
         self.actions[decision["strategy"]] += 1
         intent = decision["intent"]
@@ -397,23 +397,24 @@ class Simulator:
         self.apply_events(round_no)
         self.platform.beliefs.tick()
         round_records = []
+        ucb_c = 0.35 if train else 0.0
         for user in self.catalog.users.values():
             if not user.active:
                 continue
-            decision, reward = self.step(user, round_no, epsilon, keep_trace)
+            decision, reward = self.step(user, round_no, epsilon, keep_trace, ucb_c=ucb_c)
             round_records.append(self.records[-1])
             if train:
                 previous = self._pending_rl.get(user.id)
                 if decision["items"]:
                     if previous:
-                        self.platform.policy.update(*previous[:3], decision["state"], elapsed=previous[3])
+                        self.platform.policy.update_double(*previous[:3], decision["state"], elapsed=previous[3])
                     self._pending_rl[user.id] = [decision["state"], decision["action_index"], reward, 1]
                 elif previous:
                     previous[2] += self.platform.policy.gamma ** previous[3] * reward
                     previous[3] += 1
                 if not user.active and user.id in self._pending_rl:
                     transition = self._pending_rl.pop(user.id)
-                    self.platform.policy.update(*transition[:3], "terminal", terminal=True)
+                    self.platform.policy.update_double(*transition[:3], "terminal", terminal=True)
         summary = {
             "round": round_no,
             "satisfaction": sum(u.satisfaction for u in self.catalog.users.values()) / len(self.catalog.users),
@@ -435,7 +436,7 @@ class Simulator:
             self.step_round(round_no, epsilon=epsilon, train=train, keep_trace=keep_trace)
         if train:
             for transition in self._pending_rl.values():
-                self.platform.policy.update(*transition[:3], "terminal", terminal=True)
+                self.platform.policy.update_double(*transition[:3], "terminal", terminal=True)
             self._pending_rl.clear()
         return self.metrics()
 
@@ -475,7 +476,7 @@ def train_policy(episodes: int = 200, rounds: int = 24, seed: int = 7, progress=
     for episode in range(episodes):
         # All training environment seeds are disjoint from evaluation/demo seeds.
         simulator = Simulator(seed=500_000 + episode, policy=policy)
-        epsilon = max(0.08, 0.75 * (1 - episode / max(1, episodes)))
+        epsilon = max(0.02, 0.35 * (1 - episode / max(1, episodes)))
         metrics = simulator.run(rounds, epsilon, train=True)
         rewards.append(metrics["cumulative_reward"])
         if progress and (episode + 1) % 25 == 0:
@@ -486,7 +487,7 @@ def train_policy(episodes: int = 200, rounds: int = 24, seed: int = 7, progress=
         "agent_seed": seed,
         "environment_seed_start": 500_000,
         "environment_seed_stop_exclusive": 500_000 + episodes,
-        "epsilon": "linear 0.75 to floor 0.08",
+        "epsilon": "linear 0.35 to floor 0.02 with UCB c=0.35",
         "training_rewards": rewards,
         "training_decisions": sum(sum(row) for row in policy.visits.values()),
     }

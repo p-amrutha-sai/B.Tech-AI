@@ -122,28 +122,28 @@ def build_report() -> None:
     )
 
     fixed_diff = paired["fixed_diversity"]["reward_per_decision"]
-    no_plan_sat = paired["no_planning"]["satisfaction"]
+    no_plan_reward = paired["no_planning"]["reward_per_decision"]
 
     md = f"""# Dynamic Recommendation Platform with User & Merchant Agents
 
 **Final Implementation Report | Artificial Intelligence — Group 13**
 
-Delivered scope: **All 5 Mandatory Course Modules** — Search & Constraint Satisfaction (Module 1), Recommendation Planning (Module 2), Reasoning under Uncertainty (Module 3), Sequential Q-Learning (Module 4), and Multi-Agent Generative AI with a FastAPI Web Frontend (Module 5).
+Delivered scope: **All 5 Mandatory Course Modules** — Sign-Aware Graph Search & Constraint Satisfaction, Preference-Aware A* Campaign Planning, Hierarchical Bayesian Uncertainty, Double Q-Learning with UCB Exploration, and Multi-Agent Generative AI with Shopper Authentication & FastAPI Storefront.
 
 ## 1. System Architecture & Frontend
 
-The platform runs as a FastAPI web application (`python app.py`) backed by an interactive HTML/CSS/JS storefront (`frontend/`). Each user request passes through an end-to-end integrated pipeline:
+The platform runs as a FastAPI web application (`python app.py`) backed by an interactive HTML/CSS/JS storefront (`frontend/`) and `scrypt`/HMAC authentication (`recsys/auth.py`). Each user request passes through an end-to-end integrated pipeline:
 
-1. **Module 5 (`recsys/genai.py`):** `RecommenderAgent` parses natural-language constraints and preferences via a hybrid LLM adapter (Gemini, OpenAI-compatible, Ollama, or zero-credential structured fallback).
-2. **Module 2 (`recsys/planning.py`):** `CampaignController` runs memoized A* over seven symbolic `Facts` (`known`, `supported`, `introduced`, `compared`, `engaged`, `affordable`, `rested`) with execution monitoring, cooldowns on failed exploratory steps, and steady-state completion.
-3. **Module 4 (`recsys/rl.py`):** Tabular `QPolicy` selects among five ranking strategies (`popular`, `personalized`, `diverse`, `fair`, `explore`) based on compact observed state bins.
-4. **Module 1 (`recsys/search.py`):** Cached `RecommendationGraph` BFS generates shortest recommendation paths; `solve_slate` executes branch-and-bound soft CSP over a representative-preserving 12-item pool without relaxing mandatory constraints.
-5. **Module 3 (`recsys/uncertainty.py`):** Discounted `BetaBelief` models estimate user-category preferences, purchase propensity, merchant fulfillment reliability, reviewer credibility, and corroborated merchant-claim quality.
-6. **Module 5 Coordination:** `RecommenderAgent` generates explanations grounded strictly in Modules 1–4 outputs, while `UserAgentPersona`, `MerchantAgent`, `FairnessAgent`, and `PlatformCoordinatorAgent` manage multi-agent responses and fairness monitoring.
+1. **Multi-Agent GenAI (`recsys/genai.py`):** `RecommenderAgent` parses natural-language constraints and preferences via a hybrid LLM adapter (Gemini, OpenAI-compatible, Ollama, or zero-credential structured fallback).
+2. **Campaign Planning (`recsys/planning.py`):** `CampaignController` runs memoized A* over seven symbolic `Facts` (`known`, `supported`, `introduced`, `compared`, `engaged`, `affordable`, `rested`), skipping redundant clarification stalls when preferences are confident while monitoring cooldowns and dynamic replans.
+3. **Sequential RL (`recsys/rl.py`):** Tabular Double `QPolicy` with UCB exploration, visit-decayed learning rates, category-symmetric state encoding, and empirical cold-state priors selects among five ranking strategies (`popular`, `personalized`, `diverse`, `fair`, `explore`).
+4. **Graph Search & Soft CSP (`recsys/search.py`):** Sign-aware `RecommendationGraph` BFS builds positive recommendation paths and proximity bonuses; `solve_slate` executes branch-and-bound soft CSP over a representative-preserving 12-item pool without relaxing mandatory constraints.
+5. **Bayesian Beliefs (`recsys/uncertainty.py`):** Discounted `BetaBelief` models with hierarchical `(user, item)` residuals estimate preferences, calibrated purchase probabilities, merchant fulfillment reliability, reviewer credibility, and corroborated claim quality.
+6. **Coordination & Storefront (`recsys/api.py`, `frontend/`):** `RecommenderAgent`, `UserAgentPersona`, `MerchantAgent`, `FairnessAgent`, and `PlatformCoordinatorAgent` power grounded recommendations, product detail pages, customer reviews, AI Trace inspection, and live fairness monitoring.
 
 ## 2. Training & Evaluation Results (12 Held-Out Seeds × {rounds} Rounds)
 
-- **Trained Policy (`results/policy.json`):** {len(policy['q'])} learned state bins across {policy['metadata']['training_decisions']:,} Q-learning updates (training seeds 500000–500199; evaluation seeds 100–111).
+- **Trained Policy (`results/policy.json`):** {len(policy['q'])} learned state bins across {policy['metadata']['training_decisions']:,} Double Q-learning updates (training seeds 500000–500199; evaluation seeds 100–111).
 - **Hard-Constraint Integrity:** 0 violations across all 72 evaluated runs.
 
 | Variant | Reward/Turn | Click Rate | Buy Rate | Satisfaction | Retention | Slate Diversity | Merchant Jain | Item HHI | Replans | Violations |
@@ -155,8 +155,8 @@ The platform runs as a FastAPI web application (`python app.py`) backed by an in
 ![Satisfaction Trajectory](../results/charts/satisfaction_trajectory.svg)
 
 ### Key Measured Takeaways
-- **Learned vs. Fixed Baselines:** `learned` achieves {mean('learned', 'reward_per_decision'):.4f} reward/turn vs. {mean('popular', 'reward_per_decision'):.4f} (`popular`) and {mean('personalized', 'reward_per_decision'):.4f} (`personalized`), with {mean('learned', 'merchant_jain'):.4f} merchant exposure equality (Jain) and {mean('learned', 'retention'):.4f} user retention. Paired difference vs. `fixed_diversity` is {fixed_diff['mean']:.4f} (approx. 95% CI [{fixed_diff['approx_95_ci'][0]:.4f}, {fixed_diff['approx_95_ci'][1]:.4f}]).
-- **Planning Trade-off:** `no_planning` achieves {mean('no_planning', 'reward_per_decision'):.4f} reward/turn (`satisfaction` paired delta [{no_plan_sat['approx_95_ci'][0]:.4f}, {no_plan_sat['approx_95_ci'][1]:.4f}]) because clarification (`ask_preference`) and `wait` turns carry negative immediate rewards, whereas planning improves merchant coverage (`merchant_jain` {mean('learned', 'merchant_jain'):.4f} vs. {mean('no_planning', 'merchant_jain'):.4f}) and handles budget/interest/rejection replans dynamically.
+- **Learned vs. Fixed Baselines:** `learned` achieves {mean('learned', 'reward_per_decision'):.4f} reward/turn vs. {mean('popular', 'reward_per_decision'):.4f} (`popular`), {mean('personalized', 'reward_per_decision'):.4f} (`personalized`), and {mean('fixed_diversity', 'reward_per_decision'):.4f} (`fixed_diversity`), with {mean('learned', 'merchant_jain'):.4f} merchant exposure equality (Jain) and {mean('learned', 'retention'):.4f} user retention. Paired reward difference vs. `fixed_diversity` is {fixed_diff['mean']:.4f} (approx. 95% CI [{fixed_diff['approx_95_ci'][0]:.4f}, {fixed_diff['approx_95_ci'][1]:.4f}]).
+- **Campaign Planning Contribution:** Paired reward difference vs. `no_planning` ({mean('no_planning', 'reward_per_decision'):.4f}) is {no_plan_reward['mean']:.4f} (approx. 95% CI [{no_plan_reward['approx_95_ci'][0]:.4f}, {no_plan_reward['approx_95_ci'][1]:.4f}]), while planning raises merchant fairness (`merchant_jain` {mean('learned', 'merchant_jain'):.4f} vs. {mean('no_planning', 'merchant_jain'):.4f}) and adapts to dynamic budget, interest, promo, and rejection shifts.
 - **Belief Adaptation:** Disabling Bayesian belief updates (`no_belief_updates`) lowers click rate ({mean('no_belief_updates', 'click_rate'):.4f} vs. {mean('learned', 'click_rate'):.4f}), satisfaction ({mean('no_belief_updates', 'satisfaction'):.4f} vs. {mean('learned', 'satisfaction'):.4f}), and reward/turn ({mean('no_belief_updates', 'reward_per_decision'):.4f}).
 
 ## 3. Limitations & References

@@ -228,6 +228,14 @@ class RLTests(unittest.TestCase):
         user.budget,user.satisfaction,user.recent_categories = 90,.2,["books"]*4
         self.assertNotEqual(before,encode_state(user,catalog,beliefs))
 
+    def test_double_q_and_unseen_state_action_prior(self):
+        policy = QPolicy(seed=3, alpha=0.5, gamma=0.9)
+        for _ in range(10):
+            policy.update_double("seen", 2, 1.5, "seen", terminal=True)
+            policy.update_double("seen", 0, 0.1, "seen", terminal=True)
+        self.assertEqual(policy.choose("seen"), 2)
+        self.assertEqual(policy.choose("unseen_cold_state"), 2)
+
 
 class IntegrationTests(unittest.TestCase):
     def test_deterministic_seed_and_dynamic_scenarios(self):

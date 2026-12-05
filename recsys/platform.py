@@ -53,6 +53,7 @@ class Platform:
         strategy_override: str | None = None,
         pool_limit: int | None = 12,
         allow_info_actions: bool = True,
+        ucb_c: float = 0.0,
     ) -> dict:
         self.beliefs.ensure_user(user.id, user.declared_category)
         recent = user.recent_categories[-4:]
@@ -83,7 +84,7 @@ class Platform:
         state = self.context(user, intent)
         chosen_approach = strategy_override or self.approach
         if chosen_approach == "learned":
-            action = self.policy.choose(state, epsilon)
+            action = self.policy.choose(state, epsilon, ucb_c=ucb_c)
             strategy = STRATEGIES[action]
         else:
             strategy = chosen_approach
