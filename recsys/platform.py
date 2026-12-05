@@ -3,7 +3,7 @@ from dataclasses import asdict
 from .models import Catalog, Interaction
 from .planning import CampaignController
 from .rl import QPolicy, STRATEGIES, encode_state
-from .search import Constraints, RecommendationGraph, solve_slate
+from .search import Constraints, RecommendationGraph, hard_reasons, solve_slate
 from .uncertainty import BeliefModel
 
 
@@ -166,10 +166,26 @@ class Platform:
         else:
             constraints = Constraints(
                 diversity_weight=0.55 if strategy == "diverse" else (0.30 if intent == "compare" else (0.20 if strategy in {"fair", "explore"} else 0.0)),
-                fairness_weight=0.55 if strategy == "fair" else (0.25 if intent in {"compare", "merchant_promotion"} else 0.0),
+                fairness_weight=0.55 if strategy == "fair" else (0.25 if intent in {"compare", "merchant_promotion"} else 0.18),
             )
 
-        result = solve_slate(candidates, user, scores, constraints, self.catalog, pool_limit=pool_limit)
+        slate_candidates = candidates
+        if chosen_approach not in {"popular", "personalized"}:
+            # Deduplicate identical product titles across sellers when enough unique feasible products exist.
+            best_by_title: dict[str, object] = {}
+            feasible_by_title: dict[str, object] = {}
+            for cand in sorted(candidates, key=lambda i: (-scores[i.id], i.id)):
+                title_key = cand.name.strip().lower()
+                best_by_title.setdefault(title_key, cand)
+                if not hard_reasons(cand, user, constraints):
+                    feasible_by_title.setdefault(title_key, cand)
+            if len(feasible_by_title) >= constraints.size:
+                keep_ids = {i.id for i in feasible_by_title.values()} | {
+                    i.id for i in candidates if hard_reasons(i, user, constraints)
+                }
+                slate_candidates = [i for i in candidates if i.id in keep_ids]
+
+        result = solve_slate(slate_candidates, user, scores, constraints, self.catalog, pool_limit=pool_limit)
         # Order chosen CSP slate to place highest immediate conversion candidate at rank 1.
         if chosen_approach in {"popular", "personalized"}:
             result.items.sort(key=lambda i: (-scores[i.id], i.id))

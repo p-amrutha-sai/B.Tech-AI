@@ -48,7 +48,7 @@
   "items": [
     {
       "id": "i000",
-      "name": "Learning journal",
+      "name": "Dotted Bullet Journal",
       "category": "books",
       "merchant": "m0",
       "price": 8.0,
@@ -62,7 +62,7 @@
     },
     {
       "id": "i001",
-      "name": "Puzzle collection",
+      "name": "1000-Piece Landscape Puzzle",
       "category": "books",
       "merchant": "m0",
       "price": 12.0,
@@ -76,7 +76,7 @@
     },
     {
       "id": "i010",
-      "name": "USB task light",
+      "name": "Architect LED Desk Lamp",
       "category": "tech",
       "merchant": "m0",
       "price": 28.0,
@@ -90,7 +90,7 @@
     },
     {
       "id": "i011",
-      "name": "Compact keyboard",
+      "name": "Compact Mechanical Keyboard",
       "category": "tech",
       "merchant": "m0",
       "price": 32.0,
@@ -104,7 +104,7 @@
     },
     {
       "id": "i020",
-      "name": "Desk organizer",
+      "name": "Matte Desk Organizer Caddy",
       "category": "home",
       "merchant": "m0",
       "price": 14.0,
@@ -118,7 +118,7 @@
     },
     {
       "id": "i021",
-      "name": "Reusable bottle",
+      "name": "Insulated Teal Water Bottle",
       "category": "home",
       "merchant": "m0",
       "price": 18.0,
@@ -132,7 +132,7 @@
     },
     {
       "id": "i030",
-      "name": "Resistance band",
+      "name": "Resistance Band & Dumbbell Kit",
       "category": "sports",
       "merchant": "m0",
       "price": 18.0,
@@ -146,7 +146,7 @@
     },
     {
       "id": "i031",
-      "name": "Training mat",
+      "name": "Non-Slip Studio Yoga Mat",
       "category": "sports",
       "merchant": "m0",
       "price": 22.0,
@@ -160,7 +160,7 @@
     },
     {
       "id": "i100",
-      "name": "Learning journal",
+      "name": "Modern Poetry Paperback",
       "category": "books",
       "merchant": "m1",
       "price": 10.0,
@@ -174,7 +174,7 @@
     },
     {
       "id": "i101",
-      "name": "Puzzle collection",
+      "name": "Fountain Pen & Sketchbook",
       "category": "books",
       "merchant": "m1",
       "price": 14.0,
@@ -188,7 +188,7 @@
     },
     {
       "id": "i110",
-      "name": "USB task light",
+      "name": "True Wireless Earbuds",
       "category": "tech",
       "merchant": "m1",
       "price": 30.0,
@@ -202,7 +202,7 @@
     },
     {
       "id": "i111",
-      "name": "Compact keyboard",
+      "name": "Smart Fitness Watch",
       "category": "tech",
       "merchant": "m1",
       "price": 34.0,
@@ -216,7 +216,7 @@
     },
     {
       "id": "i120",
-      "name": "Desk organizer",
+      "name": "Handcrafted Herbal Tea Cup",
       "category": "home",
       "merchant": "m1",
       "price": 16.0,
@@ -230,7 +230,7 @@
     },
     {
       "id": "i121",
-      "name": "Reusable bottle",
+      "name": "Artisan Clay Candle Dish",
       "category": "home",
       "merchant": "m1",
       "price": 20.0,
@@ -244,7 +244,7 @@
     },
     {
       "id": "i130",
-      "name": "Resistance band",
+      "name": "Cast-Iron Kettlebell Set",
       "category": "sports",
       "merchant": "m1",
       "price": 20.0,
@@ -258,7 +258,7 @@
     },
     {
       "id": "i131",
-      "name": "Training mat",
+      "name": "Olympic Strength Barbell",
       "category": "sports",
       "merchant": "m1",
       "price": 24.0,
@@ -272,7 +272,7 @@
     },
     {
       "id": "i200",
-      "name": "Learning journal",
+      "name": "Weekly Goal Planner",
       "category": "books",
       "merchant": "m2",
       "price": 12.0,
@@ -286,7 +286,7 @@
     },
     {
       "id": "i201",
-      "name": "Puzzle collection",
+      "name": "Startup & Strategy Book Bundle",
       "category": "books",
       "merchant": "m2",
       "price": 16.0,
@@ -300,7 +300,7 @@
     },
     {
       "id": "i210",
-      "name": "USB task light",
+      "name": "Studio Over-Ear Headphones",
       "category": "tech",
       "merchant": "m2",
       "price": 32.0,
@@ -314,7 +314,7 @@
     },
     {
       "id": "i211",
-      "name": "Compact keyboard",
+      "name": "Backlit Tactile Keypad",
       "category": "tech",
       "merchant": "m2",
       "price": 36.0,
@@ -328,7 +328,7 @@
     },
     {
       "id": "i220",
-      "name": "Desk organizer",
+      "name": "Woven Seagrass Plant Basket",
       "category": "home",
       "merchant": "m2",
       "price": 18.0,
@@ -342,7 +342,7 @@
     },
     {
       "id": "i221",
-      "name": "Reusable bottle",
+      "name": "Glass Pour-Over Coffee Set",
       "category": "home",
       "merchant": "m2",
       "price": 22.0,
@@ -356,7 +356,7 @@
     },
     {
       "id": "i230",
-      "name": "Resistance band",
+      "name": "Pro Felt Tennis Balls",
       "category": "sports",
       "merchant": "m2",
       "price": 22.0,
@@ -370,7 +370,7 @@
     },
     {
       "id": "i231",
-      "name": "Training mat",
+      "name": "Lightweight Road Running Shoes",
       "category": "sports",
       "merchant": "m2",
       "price": 26.0,
@@ -384,7 +384,7 @@
     },
     {
       "id": "i300",
-      "name": "Learning journal",
+      "name": "World Literature Collection",
       "category": "books",
       "merchant": "m3",
       "price": 14.0,
@@ -398,7 +398,7 @@
     },
     {
       "id": "i301",
-      "name": "Puzzle collection",
+      "name": "Monochrome Jigsaw Puzzle",
       "category": "books",
       "merchant": "m3",
       "price": 18.0,
@@ -412,7 +412,7 @@
     },
     {
       "id": "i310",
-      "name": "USB task light",
+      "name": "Portable Bluetooth Speaker",
       "category": "tech",
       "merchant": "m3",
       "price": 34.0,
@@ -426,7 +426,7 @@
     },
     {
       "id": "i311",
-      "name": "Compact keyboard",
+      "name": "Ergonomic Wireless Mouse",
       "category": "tech",
       "merchant": "m3",
       "price": 38.0,
@@ -440,7 +440,7 @@
     },
     {
       "id": "i320",
-      "name": "Desk organizer",
+      "name": "Warm Ambient Bedside Lamp",
       "category": "home",
       "merchant": "m3",
       "price": 20.0,
@@ -454,7 +454,7 @@
     },
     {
       "id": "i321",
-      "name": "Reusable bottle",
+      "name": "Cotton Down Throw Pillows",
       "category": "home",
       "merchant": "m3",
       "price": 24.0,
@@ -468,7 +468,7 @@
     },
     {
       "id": "i330",
-      "name": "Resistance band",
+      "name": "Outdoor Court Basketball Hoop",
       "category": "sports",
       "merchant": "m3",
       "price": 24.0,
@@ -482,7 +482,7 @@
     },
     {
       "id": "i331",
-      "name": "Training mat",
+      "name": "Matte Sports Hydration Flask",
       "category": "sports",
       "merchant": "m3",
       "price": 28.0,
@@ -496,7 +496,7 @@
     },
     {
       "id": "i400",
-      "name": "Learning journal",
+      "name": "Hardcover Classic Anthology",
       "category": "books",
       "merchant": "m4",
       "price": 16.0,
@@ -509,7 +509,7 @@
     },
     {
       "id": "i401",
-      "name": "Puzzle collection",
+      "name": "Wooden Strategy Chess Set",
       "category": "books",
       "merchant": "m4",
       "price": 20.0,
@@ -522,7 +522,7 @@
     },
     {
       "id": "i410",
-      "name": "USB task light",
+      "name": "Desktop Monitor & Dock Kit",
       "category": "tech",
       "merchant": "m4",
       "price": 36.0,
@@ -535,7 +535,7 @@
     },
     {
       "id": "i411",
-      "name": "Compact keyboard",
+      "name": "Noise-Canceling Headset",
       "category": "tech",
       "merchant": "m4",
       "price": 40.0,
@@ -548,7 +548,7 @@
     },
     {
       "id": "i420",
-      "name": "Desk organizer",
+      "name": "Hardwood Kitchen Cutting Board",
       "category": "home",
       "merchant": "m4",
       "price": 22.0,
@@ -561,7 +561,7 @@
     },
     {
       "id": "i421",
-      "name": "Reusable bottle",
+      "name": "Hand-Painted Ceramic Jars",
       "category": "home",
       "merchant": "m4",
       "price": 26.0,
@@ -574,7 +574,7 @@
     },
     {
       "id": "i430",
-      "name": "Resistance band",
+      "name": "Cushioned Travel Pilates Mat",
       "category": "sports",
       "merchant": "m4",
       "price": 26.0,
@@ -587,7 +587,7 @@
     },
     {
       "id": "i431",
-      "name": "Training mat",
+      "name": "Weighted Conditioning Battle Ropes",
       "category": "sports",
       "merchant": "m4",
       "price": 30.0,

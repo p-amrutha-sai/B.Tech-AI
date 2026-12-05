@@ -1,13 +1,37 @@
-"""Generate the synthetic catalog fixture with realistic shopper and merchant names."""
+"""Generate the synthetic catalog fixture with 40 distinct products across 5 stores."""
 from pathlib import Path
 import json
 
 categories = ["books", "tech", "home", "sports"]
 names = {
-    "books": ["Learning journal", "Puzzle collection"],
-    "tech": ["USB task light", "Compact keyboard"],
-    "home": ["Desk organizer", "Reusable bottle"],
-    "sports": ["Resistance band", "Training mat"],
+    "books": [
+        ["Dotted Bullet Journal", "1000-Piece Landscape Puzzle"],
+        ["Modern Poetry Paperback", "Fountain Pen & Sketchbook"],
+        ["Weekly Goal Planner", "Startup & Strategy Book Bundle"],
+        ["World Literature Collection", "Monochrome Jigsaw Puzzle"],
+        ["Hardcover Classic Anthology", "Wooden Strategy Chess Set"],
+    ],
+    "tech": [
+        ["Architect LED Desk Lamp", "Compact Mechanical Keyboard"],
+        ["True Wireless Earbuds", "Smart Fitness Watch"],
+        ["Studio Over-Ear Headphones", "Backlit Tactile Keypad"],
+        ["Portable Bluetooth Speaker", "Ergonomic Wireless Mouse"],
+        ["Desktop Monitor & Dock Kit", "Noise-Canceling Headset"],
+    ],
+    "home": [
+        ["Matte Desk Organizer Caddy", "Insulated Teal Water Bottle"],
+        ["Handcrafted Herbal Tea Cup", "Artisan Clay Candle Dish"],
+        ["Woven Seagrass Plant Basket", "Glass Pour-Over Coffee Set"],
+        ["Warm Ambient Bedside Lamp", "Cotton Down Throw Pillows"],
+        ["Hardwood Kitchen Cutting Board", "Hand-Painted Ceramic Jars"],
+    ],
+    "sports": [
+        ["Resistance Band & Dumbbell Kit", "Non-Slip Studio Yoga Mat"],
+        ["Cast-Iron Kettlebell Set", "Olympic Strength Barbell"],
+        ["Pro Felt Tennis Balls", "Lightweight Road Running Shoes"],
+        ["Outdoor Court Basketball Hoop", "Matte Sports Hydration Flask"],
+        ["Cushioned Travel Pilates Mat", "Weighted Conditioning Battle Ropes"],
+    ],
 }
 shopper_names = ["Aarav", "Diya", "Rohan", "Meera", "Kabir", "Ananya"]
 merchant_names = [
@@ -26,7 +50,7 @@ for merchant in range(5):
             items.append(
                 {
                     "id": f"i{merchant}{category_index}{variant}",
-                    "name": names[category][variant],
+                    "name": names[category][merchant][variant],
                     "category": category,
                     "merchant": f"m{merchant}",
                     "price": float(price),

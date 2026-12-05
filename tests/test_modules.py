@@ -307,6 +307,15 @@ class IntegrationTests(unittest.TestCase):
         self.assertLessEqual(len(pool), 12)
         self.assertIn(low_item.id, {i.id for i in pool})
 
+    def test_recommendations_return_distinct_product_names(self):
+        catalog = load_catalog()
+        self.assertEqual(len({i.name for i in catalog.items.values()}), len(catalog.items))
+        platform = Platform(catalog)
+        for user in catalog.users.values():
+            rec = platform.recommend(user, allow_info_actions=False)
+            names = [catalog.items[iid].name for iid in rec["items"]]
+            self.assertEqual(len(names), len(set(names)))
+
     def test_corroborated_quality_influences_purchase_probability(self):
         catalog = load_catalog()
         model = BeliefModel(catalog)

@@ -64,36 +64,47 @@ function categoryArtwork(category) {
   return icons[category] || icons.books;
 }
 
-const PRODUCT_PHOTOS = {
-  "learning journal": [
-    "https://images.unsplash.com/photo-1511871893393-82e9c16b81e3",
-  ],
-  "puzzle collection": [
-    "https://images.unsplash.com/photo-1586527155101-48f717fe11c9",
-    "https://images.unsplash.com/photo-1574492909706-09f2b2f0d909",
-  ],
-  "usb task light": [
-    "https://images.unsplash.com/photo-1564540574859-0dfb63985953",
-    "https://images.unsplash.com/photo-1569428047118-ae9338065103",
-  ],
-  "compact keyboard": [
-    "https://images.unsplash.com/photo-1742198865450-cf9ce4335a33",
-    "https://images.unsplash.com/photo-1547394765-185e1e68f34e",
-  ],
-  "desk organizer": [
-    "https://images.unsplash.com/photo-1639917290489-4a4eb2a6aa3a",
-  ],
-  "reusable bottle": [
-    "https://images.unsplash.com/photo-1633354557397-33ee5af54117",
-    "https://images.unsplash.com/photo-1602143407151-7111542de6e8",
-  ],
-  "resistance band": [
-    "https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2",
-  ],
-  "training mat": [
-    "https://images.unsplash.com/photo-1637157216470-d92cd2edb2e8",
-    "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b",
-  ],
+const ITEM_PHOTOS_BY_ID = {
+  i000: "https://images.unsplash.com/photo-1511871893393-82e9c16b81e3",
+  i001: "https://images.unsplash.com/photo-1574492909706-09f2b2f0d909",
+  i100: "https://images.unsplash.com/photo-1544947950-fa07a98d237f",
+  i101: "https://images.unsplash.com/photo-1455390582262-044cdead277a",
+  i200: "https://images.unsplash.com/photo-1506784983877-45594efa4cbe",
+  i201: "https://images.unsplash.com/photo-1512820790803-83ca734da794",
+  i300: "https://images.unsplash.com/photo-1524995997946-a1c2e315a42f",
+  i301: "https://images.unsplash.com/photo-1586527155101-48f717fe11c9",
+  i400: "https://images.unsplash.com/photo-1495446815901-a7297e633e8d",
+  i401: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b",
+  i010: "https://images.unsplash.com/photo-1564540574859-0dfb63985953",
+  i011: "https://images.unsplash.com/photo-1742198865450-cf9ce4335a33",
+  i110: "https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb",
+  i111: "https://images.unsplash.com/photo-1560671582-7668ca55fdc8",
+  i210: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e",
+  i211: "https://images.unsplash.com/photo-1547394765-185e1e68f34e",
+  i310: "https://images.unsplash.com/photo-1608043152269-423dbba4e7e1",
+  i311: "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46",
+  i410: "https://images.unsplash.com/photo-1587831990711-23ca6441447b",
+  i411: "https://images.unsplash.com/photo-1583394838336-acd977736f90",
+  i020: "https://images.unsplash.com/photo-1639917290489-4a4eb2a6aa3a",
+  i021: "https://images.unsplash.com/photo-1633354557397-33ee5af54117",
+  i120: "https://images.unsplash.com/photo-1571934811356-5cc061b6821f",
+  i121: "https://images.unsplash.com/photo-1574266742257-41460b7992ee",
+  i220: "https://images.unsplash.com/photo-1594295850094-1add5ccb66f1",
+  i221: "https://images.unsplash.com/photo-1559249672-e74704da756f",
+  i320: "https://images.unsplash.com/photo-1569428047118-ae9338065103",
+  i321: "https://images.unsplash.com/photo-1629949008195-c15c25c5e9e9",
+  i420: "https://images.unsplash.com/photo-1579794661617-b65ceb096d2f",
+  i421: "https://images.unsplash.com/photo-1767039549826-58890cdccf19",
+  i030: "https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2",
+  i031: "https://images.unsplash.com/photo-1637157216470-d92cd2edb2e8",
+  i130: "https://images.unsplash.com/photo-1632077804406-188472f1a810",
+  i131: "https://images.unsplash.com/photo-1605296867304-46d5465a13f1",
+  i230: "https://images.unsplash.com/photo-1530915534664-4ac6423816b7",
+  i231: "https://images.unsplash.com/photo-1571008887538-b36bb32f4571",
+  i330: "https://images.unsplash.com/photo-1554865587-cc3c9088b02f",
+  i331: "https://images.unsplash.com/photo-1602143407151-7111542de6e8",
+  i430: "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b",
+  i431: "https://images.unsplash.com/photo-1599058917212-d750089bc07e",
 };
 
 const CATEGORY_FALLBACK_PHOTOS = {
@@ -104,13 +115,10 @@ const CATEGORY_FALLBACK_PHOTOS = {
 };
 
 function productPhotoUrl(item, large = false) {
-  const key = cleanProductTitle(item.name).trim().toLowerCase();
-  const variants = PRODUCT_PHOTOS[key];
-  let base = CATEGORY_FALLBACK_PHOTOS[item.category] || CATEGORY_FALLBACK_PHOTOS.books;
-  if (variants && variants.length) {
-    const mNum = Number(String(item.merchant || "0").replace(/\D+/g, "")) || 0;
-    base = variants[mNum % variants.length];
-  }
+  const base =
+    ITEM_PHOTOS_BY_ID[item.id] ||
+    CATEGORY_FALLBACK_PHOTOS[item.category] ||
+    CATEGORY_FALLBACK_PHOTOS.books;
   return `${base}?auto=format&fit=crop&w=${large ? 920 : 520}&q=${large ? 84 : 78}`;
 }
 
