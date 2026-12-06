@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.request
 
-from .models import Catalog, Interaction, User
+from .models import Catalog, INDIAN_STATES, Interaction, User, normalize_state
 from .search import Constraints, hard_reasons
 
 
@@ -260,10 +260,10 @@ class RecommenderAgent:
         if budget_match:
             parsed["budget"] = float(budget_match.group(1))
 
-        if any(r in lower for r in ("north", "northern")):
-            parsed["region"] = "north"
-        elif any(r in lower for r in ("south", "southern")):
-            parsed["region"] = "south"
+        for state_name in sorted(INDIAN_STATES, key=len, reverse=True):
+            if re.search(rf"\b{re.escape(state_name.lower())}\b", lower):
+                parsed["region"] = state_name
+                break
 
         mentioned_cats = [c for c in categories if re.search(rf"\b{re.escape(c)}\b", lower)]
         if mentioned_cats:
@@ -307,13 +307,13 @@ class RecommenderAgent:
             sys_prompt = (
                 "Extract recommendation constraints from the user message as JSON with keys: "
                 "budget (number|null), total_budget (number|null), allowed_categories (array of strings|null), "
-                "preferred_category (string|null), region ('north'|'south'|null), "
+                "preferred_category (string|null), region (Indian state string|null), "
                 "strategy_hint ('popular'|'personalized'|'diverse'|'fair'|'explore'|null), "
                 "feedback_signal ('too_expensive'|'reject'|'more_variety'|null), "
                 "needs_clarification (boolean). "
-                f"Valid categories: {categories}."
+                f"Valid categories: {categories}. Valid Indian states: {list(INDIAN_STATES)}."
             )
-            llm_data, provider, _ = self.llm.complete_json(sys_prompt, f"User ({user.id}, current budget={user.budget}, region={user.region}): {text}")
+            llm_data, provider, _ = self.llm.complete_json(sys_prompt, f"User ({user.id}, current budget={user.budget}, state={user.region}): {text}")
             if llm_data:
                 parsed["parser_mode"] = provider
                 if isinstance(llm_data.get("budget"), (int, float)) and llm_data["budget"] >= 0:
@@ -326,8 +326,12 @@ class RecommenderAgent:
                         parsed["allowed_categories"] = valid_cats
                 if llm_data.get("preferred_category") in categories:
                     parsed["preferred_category"] = llm_data["preferred_category"]
-                if llm_data.get("region") in {"north", "south"}:
-                    parsed["region"] = llm_data["region"]
+                raw_state = llm_data.get("region")
+                if isinstance(raw_state, str) and raw_state.strip():
+                    try:
+                        parsed["region"] = normalize_state(raw_state)
+                    except ValueError:
+                        pass
                 if llm_data.get("strategy_hint") in {"popular", "personalized", "diverse", "fair", "explore"}:
                     parsed["strategy_hint"] = llm_data["strategy_hint"]
                 if llm_data.get("feedback_signal") in {"too_expensive", "reject", "more_variety"}:

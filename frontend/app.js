@@ -147,6 +147,7 @@ function syncCustomSelect(selectEl) {
   labelEl.textContent = selectedOpt ? selectedOpt.textContent : "";
 
   menuEl.innerHTML = options
+    .filter((opt) => !opt.disabled)
     .map((opt) => {
       const isSelected = opt.value === (selectedOpt ? selectedOpt.value : "");
       return `
@@ -312,6 +313,21 @@ function renderUserControls() {
     regCategory.innerHTML = catOptions;
   }
 
+  const states = appState?.states || [];
+  const stateOptions = states.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+  const ctrlRegion = document.getElementById("ctrl-region");
+  if (ctrlRegion && stateOptions) {
+    const prevCtrl = ctrlRegion.value;
+    ctrlRegion.innerHTML = stateOptions;
+    if (states.includes(prevCtrl)) ctrlRegion.value = prevCtrl;
+  }
+  const regRegion = document.getElementById("reg-region");
+  if (regRegion && stateOptions) {
+    const prevReg = regRegion.value;
+    regRegion.innerHTML = `<option value="" disabled ${states.includes(prevReg) ? "" : "selected"}>Select your state…</option>${stateOptions}`;
+    if (states.includes(prevReg)) regRegion.value = prevReg;
+  }
+
   document.getElementById("ctrl-allow-cats").innerHTML = categories
     .map(
       (c) =>
@@ -399,7 +415,7 @@ function syncActiveUserSidebar() {
     <div><strong>${escapeHtml(user.persona.decision_style.replace(/_/g, " "))}</strong></div>
     <div class="persona-stats">
       <span>Budget: <strong>${user.budget}</strong></span>
-      <span>Region: <strong>${escapeHtml(user.region)}</strong></span>
+      <span>State: <strong>${escapeHtml(user.region)}</strong></span>
       <span>Satisfaction: <strong>${(user.satisfaction * 100).toFixed(0)}%</strong></span>
     </div>
   `;
@@ -428,10 +444,24 @@ function syncActiveUserSidebar() {
   syncAllCustomSelects();
 }
 
+function formatDeliveryCoverage(regions, userState = null) {
+  const list = Array.isArray(regions) ? regions : [];
+  const totalStates = appState?.states?.length || 29;
+  if (list.length >= totalStates) {
+    return userState ? `All India (incl. ${userState})` : "All India";
+  }
+  if (userState) {
+    return list.includes(userState)
+      ? `Deliverable to ${userState} (${list.length} states)`
+      : `Unavailable in ${userState} (${list.length} states)`;
+  }
+  return list.length <= 3 ? list.join(", ") : `${list.length} states`;
+}
+
 function itemAvailabilityTag(item, user) {
   if (item.stock <= 0) return { label: "Out of stock", cls: "badge-err" };
   if (!user) return null;
-  if (!item.regions.includes(user.region)) return { label: `${item.regions.join("/")} only`, cls: "badge-warn" };
+  if (!item.regions.includes(user.region)) return { label: `No delivery to ${user.region}`, cls: "badge-warn" };
   if (item.price > user.budget) return { label: `Over ${user.budget} budget`, cls: "badge-neutral" };
   if (user.allowed_categories.length && !user.allowed_categories.includes(item.category)) {
     return { label: "Outside filter", cls: "badge-neutral" };
@@ -747,10 +777,12 @@ function closeProductDetail() {
 
 function renderProductDetail(detail) {
   const item = detail.item;
+  const uid = activeUserId();
+  const shopper = activeUser();
   const title = cleanProductTitle(item.name);
   const seller = merchantName(item.merchant);
   const rel = ((detail.prediction?.reliability ?? item.merchant_reliability ?? 0.6) * 100).toFixed(0);
-  const regionsText = item.regions.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join(", ");
+  const regionsText = formatDeliveryCoverage(item.regions, shopper ? shopper.region : null);
   const promoHtml = item.promo_label ? `<span class="badge badge-warn">${escapeHtml(item.promo_label)}</span>` : "";
   const ineligibleHtml =
     detail.ineligible_reasons && detail.ineligible_reasons.length
@@ -758,8 +790,6 @@ function renderProductDetail(detail) {
       : "";
 
   document.getElementById("detail-breadcrumb").textContent = `${item.category.toUpperCase()} / ${title}`;
-  const uid = activeUserId();
-  const shopper = activeUser();
   const shopperPill = document.getElementById("detail-shopper-pill");
   if (shopperPill) {
     if (shopper && uid) {
@@ -1223,7 +1253,7 @@ function renderCatalogTable() {
       <thead>
         <tr>
           <th>ID</th><th>Product</th><th>Category</th><th>Merchant</th>
-          <th>Price</th><th>Stock</th><th>Regions</th><th>Pop</th><th>Desc</th><th>Rel / Claim</th>
+          <th>Price</th><th>Stock</th><th>Delivery</th><th>Pop</th><th>Desc</th><th>Rel / Claim</th>
         </tr>
       </thead>
       <tbody>
@@ -1237,7 +1267,7 @@ function renderCatalogTable() {
               <td>${escapeHtml(merchantName(i.merchant))}</td>
               <td>${i.price.toFixed(2)}</td>
               <td>${i.stock}</td>
-              <td>${i.regions.join(", ")}</td>
+              <td>${escapeHtml(formatDeliveryCoverage(i.regions))}</td>
               <td>${i.popularity}</td>
               <td>v${i.description_version}</td>
               <td>${i.merchant_reliability.toFixed(2)} / ${i.claimed_quality.toFixed(2)}</td>
@@ -1259,7 +1289,7 @@ function renderFairnessAudit() {
   const userRows = Object.entries(audit.user_coverage)
     .map(
       ([uid, info]) =>
-        `<tr><td>${escapeHtml(shopperName(uid))}</td><td>${info.budget}</td><td>${info.region}</td><td>${info.feasible_items}</td><td>${info.satisfaction}</td></tr>`
+        `<tr><td>${escapeHtml(shopperName(uid))}</td><td>${info.budget}</td><td>${escapeHtml(info.region)}</td><td>${info.feasible_items}</td><td>${info.satisfaction}</td></tr>`
     )
     .join("");
 
@@ -1271,7 +1301,7 @@ function renderFairnessAudit() {
     </dl>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>User</th><th>Budget</th><th>Region</th><th>Feasible</th><th>Satisfaction</th></tr></thead>
+        <thead><tr><th>User</th><th>Budget</th><th>State</th><th>Feasible</th><th>Satisfaction</th></tr></thead>
         <tbody>${userRows}</tbody>
       </table>
     </div>
@@ -1459,12 +1489,17 @@ function bindEvents() {
 
   document.getElementById("auth-register-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const chosenState = document.getElementById("reg-region").value;
+    if (!chosenState) {
+      showAuthError("Please select your state for delivery.");
+      return;
+    }
     await performRegister({
       name: document.getElementById("reg-name").value.trim(),
       username: document.getElementById("reg-username").value.trim(),
       password: document.getElementById("reg-password").value,
       budget: Number(document.getElementById("reg-budget").value),
-      region: document.getElementById("reg-region").value,
+      region: chosenState,
       declared_category: document.getElementById("reg-category").value,
     });
   });

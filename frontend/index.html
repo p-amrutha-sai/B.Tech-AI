@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light" />
   <title>Dynamic Recommendation Platform</title>
-  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=25" />
-  <link rel="stylesheet" href="/static/styles.css?v=25" />
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=26" />
+  <link rel="stylesheet" href="/static/styles.css?v=26" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand" id="brand-home" role="button" tabindex="0">
         <div class="brand-mark" aria-hidden="true">
-          <img src="/static/logo.svg?v=25" alt="" width="38" height="38" />
+          <img src="/static/logo.svg?v=26" alt="" width="38" height="38" />
         </div>
         <div>
           <h1>Dynamic Recommendation Platform</h1>
@@ -96,10 +96,9 @@
                   </div>
                   <div class="field-row">
                     <label class="field">
-                      <span class="field-label">Region</span>
+                      <span class="field-label">State</span>
                       <select id="ctrl-region">
-                        <option value="north">north</option>
-                        <option value="south">south</option>
+                        <option value="Delhi">Delhi</option>
                       </select>
                     </label>
                     <label class="field">
@@ -411,7 +410,7 @@
             <div class="module-mini">
               <span class="badge badge-info">Search &amp; CSP</span>
               <h3>Graph Search &amp; Soft CSP</h3>
-              <p class="muted">Cached typed BFS retrieves candidate paths; branch-and-bound backtracking solves up to 3-item slates under hard budget, stock, region, allow-list, and repetition constraints.</p>
+              <p class="muted">Cached typed BFS retrieves candidate paths; branch-and-bound backtracking solves up to 3-item slates under hard budget, stock, state delivery, allow-list, and repetition constraints.</p>
             </div>
             <div class="module-mini">
               <span class="badge badge-info">Planning</span>
@@ -511,10 +510,9 @@
             <input id="reg-budget" type="number" min="0" step="1" value="40" required />
           </label>
           <label class="field">
-            <span class="field-label">Region</span>
-            <select id="reg-region">
-              <option value="north">north</option>
-              <option value="south">south</option>
+            <span class="field-label">State</span>
+            <select id="reg-region" required>
+              <option value="" disabled selected>Select your state…</option>
             </select>
           </label>
         </div>
@@ -532,6 +530,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=25"></script>
+  <script src="/static/app.js?v=26"></script>
 </body>
 </html>

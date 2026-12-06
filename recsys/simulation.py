@@ -7,7 +7,7 @@ from collections import Counter
 from dataclasses import asdict
 from hashlib import sha256
 import math
-from .models import Interaction, Item, Merchant, load_catalog
+from .models import INDIAN_STATES, Interaction, Item, Merchant, load_catalog
 from .platform import Platform
 from .rl import QPolicy
 from .search import Constraints, hard_reasons
@@ -107,7 +107,7 @@ class Simulator:
                     "m5",
                     10.0 + n * 6,
                     30,
-                    ["north", "south"],
+                    list(INDIAN_STATES),
                     0,
                     0.9,
                 )

@@ -15,7 +15,7 @@ from .auth import Account, AuthService
 
 from .evaluation import evaluate
 from .genai import PlatformCoordinatorAgent
-from .models import Catalog, load_catalog
+from .models import Catalog, INDIAN_STATES, load_catalog, normalize_state
 from .platform import Platform
 from .rl import QPolicy, STRATEGIES
 from .search import Constraints, hard_reasons
@@ -86,7 +86,7 @@ class AuthRegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
     name: str = Field(..., min_length=1, max_length=60)
     budget: float = Field(default=35.0, ge=0)
-    region: Literal["north", "south"] = "north"
+    region: str = Field(default="Telangana", min_length=2, max_length=48)
     declared_category: str = "books"
     allowed_categories: list[str] = Field(default_factory=list)
 
@@ -98,7 +98,7 @@ class AuthLoginRequest(BaseModel):
 
 class UserPatchRequest(BaseModel):
     budget: float | None = Field(default=None, ge=0)
-    region: Literal["north", "south"] | None = None
+    region: str | None = Field(default=None, min_length=2, max_length=48)
     declared_category: str | None = None
     allowed_categories: list[str] | None = None
 
@@ -279,6 +279,7 @@ def _serialize_state(auth_account: Account | None = None) -> dict:
             "paired_differences": state.evaluation_cache.get("paired_differences"),
         }
     return {
+        "states": list(INDIAN_STATES),
         "categories": state.catalog.categories,
         "related_categories": state.catalog.related_categories,
         "strategies": list(STRATEGIES),
@@ -533,7 +534,10 @@ def update_user(user_id: str, payload: UserPatchRequest, request: Request):
     if payload.budget is not None:
         user.budget = payload.budget
     if payload.region is not None:
-        user.region = payload.region
+        try:
+            user.region = normalize_state(payload.region)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if payload.declared_category is not None:
         if payload.declared_category not in state.catalog.categories:
             raise HTTPException(status_code=400, detail="Unknown category")

@@ -6,7 +6,7 @@ import random
 import tempfile
 import unittest
 
-from recsys.models import load_catalog, Interaction, Item, Merchant
+from recsys.models import INDIAN_STATES, load_catalog, Interaction, Item, Merchant
 from recsys.search import RecommendationGraph, Constraints, solve_slate, hard_reasons, select_pool
 from recsys.planning import Facts, ACTION_MAP, plan_campaign, goal, CampaignController
 from recsys.uncertainty import BetaBelief, BeliefModel
@@ -51,7 +51,7 @@ class SearchTests(unittest.TestCase):
 
     def test_independent_hard_filters_and_no_silent_relaxation(self):
         item = self.catalog.items["i410"]
-        self.user.region, self.user.budget = "south", 1
+        self.user.region, self.user.budget = "Telangana", 1
         self.user.allowed_categories = ["books"]
         self.user.recent = [item.id, item.id]
         item.stock = 0
@@ -299,7 +299,7 @@ class IntegrationTests(unittest.TestCase):
         for m in catalog.merchants.values():
             if m.id != "m5":
                 m.exposure = 50
-        low_item = Item("new_m5", "Low exposure book", "books", "m5", 10.0, 20, ["north", "south"], 0, 0.85)
+        low_item = Item("new_m5", "Low exposure book", "books", "m5", 10.0, 20, list(INDIAN_STATES), 0, 0.85)
         catalog.items[low_item.id] = low_item
         items = list(catalog.items.values())
         scores = {i.id: (0.1 if i.id == low_item.id else 1.0 + 0.01 * idx) for idx, i in enumerate(items)}
@@ -346,6 +346,12 @@ class GenAITests(unittest.TestCase):
         self.assertEqual(parsed["total_budget"], 40.0)
         self.assertEqual(parsed["allowed_categories"], ["books", "tech"])
         self.assertEqual(parsed["strategy_hint"], "diverse")
+        parsed_state = self.coordinator.recommender.parse_user_message(
+            "Recommend books under 30 in Tamil Nadu",
+            user,
+            self.catalog,
+        )
+        self.assertEqual(parsed_state["region"], "Tamil Nadu")
 
     def test_grounded_explanation_never_invents_items(self):
         user = self.catalog.users["u0"]
@@ -381,6 +387,8 @@ class APITests(unittest.TestCase):
         state_res = client.get("/api/state")
         self.assertEqual(state_res.status_code, 200)
         self.assertIn("users", state_res.json())
+        self.assertEqual(len(state_res.json()["states"]), 29)
+        self.assertIn("Telangana", state_res.json()["states"])
 
         team_res = client.get("/api/team")
         self.assertEqual(team_res.status_code, 200)
@@ -388,8 +396,10 @@ class APITests(unittest.TestCase):
         self.assertEqual(len(members), 10)
         self.assertTrue(all(m.get("responsibility") and m.get("files") for m in members))
 
-        patch_res = client.patch("/api/user/u0", json={"budget": 35, "region": "north"})
+        patch_res = client.patch("/api/user/u0", json={"budget": 35, "region": "Telangana"})
         self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.json()["users"]["u0"]["region"], "Telangana")
+        self.assertEqual(client.patch("/api/user/u0", json={"region": "Atlantis"}).status_code, 400)
 
         chat_res = client.post("/api/chat", json={"user_id": "u0", "message": "Recommend diverse books under 30"})
         self.assertEqual(chat_res.status_code, 200)
@@ -463,7 +473,7 @@ class AuthTests(unittest.TestCase):
                         "password": "password123",
                         "name": "Maya",
                         "budget": 55,
-                        "region": "south",
+                        "region": "Karnataka",
                         "declared_category": "tech",
                     },
                 )
@@ -472,6 +482,7 @@ class AuthTests(unittest.TestCase):
                 self.assertTrue(reg_data["authenticated"])
                 maya_uid = reg_data["user"]["user_id"]
                 self.assertEqual(reg_data["user"]["username"], "maya.shop")
+                self.assertEqual(reg_data["state"]["users"][maya_uid]["region"], "Karnataka")
 
                 dup_res = client.post(
                     "/api/auth/register",

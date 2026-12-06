@@ -11,7 +11,7 @@ import re
 import secrets
 import time
 
-from .models import Catalog, User
+from .models import Catalog, INDIAN_STATES, User, normalize_state
 from .simulation import _DEFAULT_PERSONAS
 
 _USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
@@ -128,9 +128,29 @@ class AuthService:
             rows = json.loads(self.store_path.read_text(encoding="utf-8"))
         except Exception:
             return
+        migrated = False
+        seeded_states = {
+            "u0": "Delhi",
+            "u1": "Telangana",
+            "u2": "Maharashtra",
+            "u3": "Karnataka",
+            "u4": "Gujarat",
+            "u5": "Tamil Nadu",
+        }
         for row in rows:
             acc = Account(**row)
+            if acc.region not in INDIAN_STATES:
+                if acc.user_id in seeded_states:
+                    acc.region = seeded_states[acc.user_id]
+                else:
+                    try:
+                        acc.region = normalize_state(acc.region)
+                    except ValueError:
+                        acc.region = "Telangana"
+                migrated = True
             self.accounts[acc.username] = acc
+        if migrated:
+            self._save_accounts()
 
     def _save_accounts(self) -> None:
         if not self.store_path:
@@ -221,6 +241,7 @@ class AuthService:
         display_name = name.strip()[:60]
         if not display_name:
             raise ValueError("Display name is required")
+        canonical_state = normalize_state(region)
         if declared_category not in catalog.categories:
             raise ValueError(f"Unknown category '{declared_category}'")
         allowed = list(allowed_categories or [])
@@ -237,7 +258,7 @@ class AuthService:
             name=display_name,
             password_hash=hash_password(password),
             budget=float(budget),
-            region=region,
+            region=canonical_state,
             declared_category=declared_category,
             allowed_categories=allowed,
             decision_style=style,
@@ -248,7 +269,7 @@ class AuthService:
             id=uid,
             name=display_name,
             budget=float(budget),
-            region=region,
+            region=canonical_state,
             declared_category=declared_category,
             allowed_categories=allowed,
             decision_style=style,

@@ -1,6 +1,13 @@
-"""Generate the synthetic catalog fixture with 40 distinct products across 5 stores."""
+"""Generate the synthetic catalog fixture with 40 distinct products and Indian state delivery."""
 from pathlib import Path
 import json
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from recsys.models import INDIAN_STATES, REGIONAL_HUB_STATES  # noqa: E402
 
 categories = ["books", "tech", "home", "sports"]
 names = {
@@ -34,6 +41,7 @@ names = {
     ],
 }
 shopper_names = ["Aarav", "Diya", "Rohan", "Meera", "Kabir", "Ananya"]
+shopper_states = ["Delhi", "Telangana", "Maharashtra", "Karnataka", "Gujarat", "Tamil Nadu"]
 merchant_names = [
     "Beacon Bazaar",
     "Northstar Goods",
@@ -55,7 +63,7 @@ for merchant in range(5):
                     "merchant": f"m{merchant}",
                     "price": float(price),
                     "stock": 80,
-                    "regions": ["north", "south"] if merchant != 4 else ["north"],
+                    "regions": list(INDIAN_STATES) if merchant != 4 else list(REGIONAL_HUB_STATES),
                     "popularity": 120 if merchant == 0 else 5 + merchant * 2 + variant,
                     "claimed_quality": 0.85 if merchant != 3 else 0.98,
                 }
@@ -66,7 +74,7 @@ users = [
         "id": f"u{n}",
         "name": shopper_names[n],
         "budget": [32, 45, 65, 85, 24, 40][n],
-        "region": "north" if n % 2 == 0 else "south",
+        "region": shopper_states[n],
         "declared_category": categories[n % 4],
         "allowed_categories": ["books", "home"] if n == 4 else [],
     }

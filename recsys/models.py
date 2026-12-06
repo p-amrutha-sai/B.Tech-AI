@@ -3,6 +3,80 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import json
 
+INDIAN_STATES: tuple[str, ...] = (
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chhattisgarh",
+    "Delhi",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal",
+)
+
+REGIONAL_HUB_STATES: tuple[str, ...] = (
+    "Assam",
+    "Bihar",
+    "Chhattisgarh",
+    "Delhi",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jharkhand",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal",
+)
+
+_LEGACY_REGION_MAP = {
+    "north": "Delhi",
+    "south": "Telangana",
+}
+_STATE_LOOKUP = {s.lower(): s for s in INDIAN_STATES}
+
+
+def normalize_state(value: str) -> str:
+    """Normalize a state name (or legacy north/south value) to a canonical Indian state."""
+    cleaned = (value or "").strip()
+    lower = cleaned.lower()
+    if lower in _LEGACY_REGION_MAP:
+        return _LEGACY_REGION_MAP[lower]
+    if lower in _STATE_LOOKUP:
+        return _STATE_LOOKUP[lower]
+    raise ValueError(f"Unsupported delivery state '{value}'")
+
 
 @dataclass
 class Item:
