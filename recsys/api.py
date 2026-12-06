@@ -96,6 +96,11 @@ class AuthLoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
 
 
+class AuthPasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
 class UserPatchRequest(BaseModel):
     budget: float | None = Field(default=None, ge=0)
     region: str | None = Field(default=None, min_length=2, max_length=48)
@@ -378,6 +383,20 @@ def auth_login(payload: AuthLoginRequest, response: Response):
         "user": account.to_public_dict(),
         "state": _serialize_state(account),
     }
+
+
+@app.post("/api/auth/password")
+def auth_change_password(payload: AuthPasswordRequest, request: Request):
+    account = _get_session_account(request, strict=True)
+    if account is None:
+        raise HTTPException(status_code=401, detail="Sign in to change your password")
+    try:
+        state.auth.change_password(account, payload.current_password, payload.new_password)
+    except PermissionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True}
 
 
 @app.post("/api/auth/logout")

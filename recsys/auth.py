@@ -289,6 +289,17 @@ class AuthService:
         acc.allowed_categories = list(user.allowed_categories)
         self._save_accounts()
 
+    def change_password(self, account: Account, current_password: str, new_password: str) -> None:
+        """Replace an account password after verifying the current one."""
+        if not verify_password(current_password, account.password_hash):
+            raise PermissionError("Current password is incorrect")
+        if len(new_password) < 6 or len(new_password) > 128:
+            raise ValueError("New password must be 6-128 characters")
+        if new_password == current_password:
+            raise ValueError("New password must be different from the current one")
+        account.password_hash = hash_password(new_password)
+        self._save_accounts()
+
     def authenticate(self, username: str, password: str) -> Account | None:
         """Verify username and password, returning the Account or None."""
         uname = self.normalize_username(username)

@@ -518,6 +518,16 @@ class AuthTests(unittest.TestCase):
                     client.patch("/api/user/me", json={"budget": 60}).status_code,
                     200,
                 )
+                # Password change requires the current password and a valid new one.
+                self.assertEqual(
+                    client.post("/api/auth/password", json={"current_password": "nope", "new_password": "newpass456"}).status_code,
+                    400,
+                )
+                self.assertEqual(
+                    client.post("/api/auth/password", json={"current_password": "password123", "new_password": "newpass456"}).status_code,
+                    200,
+                )
+
                 rec_me = client.get("/api/recommendations/me")
                 self.assertEqual(rec_me.status_code, 200)
                 self.assertTrue(rec_me.json()["decision"]["items"])
@@ -543,6 +553,11 @@ class AuthTests(unittest.TestCase):
                 ok_login = client.post("/api/auth/login", json={"username": "aarav", "password": "demo123"})
                 self.assertEqual(ok_login.status_code, 200)
                 self.assertEqual(ok_login.json()["user"]["user_id"], "u0")
+
+                old_pw = client.post("/api/auth/login", json={"username": "maya.shop", "password": "password123"})
+                self.assertEqual(old_pw.status_code, 401)
+                new_pw = client.post("/api/auth/login", json={"username": "maya.shop", "password": "newpass456"})
+                self.assertEqual(new_pw.status_code, 200)
             finally:
                 api_mod.state.auth = orig_auth
                 api_mod.state.reset_interactive()
