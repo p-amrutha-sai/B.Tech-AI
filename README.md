@@ -16,8 +16,8 @@ python app.py
 Then open **http://127.0.0.1:8000** in your browser.
 
 ### Key Features
-1. **Storefront & Product Details:** Browse all catalog items by category, search, or sort; open full product detail pages with delivery eligibility, seller reliability, related items, and verified customer reviews.
-2. **Authentication & Personalization:** Register a new shopper account or sign in (seeded demo password: `demo123` for `aarav`, `diya`, `rohan`, `meera`, `kabir`, `ananya`) with salted `scrypt` password hashing and `HttpOnly` HMAC-signed session cookies.
+1. **Storefront & Product Details:** Browse 40 distinct catalog products with verified photography by category, search, or sort; open full product detail pages with Indian state delivery eligibility, seller reliability, related items, and verified customer reviews.
+2. **Authentication & Personalization:** Register a new shopper account (with Indian state selection, budget, and category interest) or sign in (seeded demo password: `demo123` for `aarav`, `diya`, `rohan`, `meera`, `kabir`, `ananya`) with salted `scrypt` password hashing and `HttpOnly` HMAC-signed session cookies.
 3. **AI Trace & Multi-Agent Simulation:** Inspect graph paths, campaign steps, Bayesian preference/trust posteriors, soft-CSP trade-offs, and agent coordination logs in **AI Trace**, or run 24-round dynamic marketplace simulations in **Simulation**.
 4. **Policy Benchmarks:** Retrain the RL policy and evaluate across 12 held-out seeds against baselines and ablations in **Benchmarks**.
 

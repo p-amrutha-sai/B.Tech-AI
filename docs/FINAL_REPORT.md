@@ -22,21 +22,21 @@ The platform runs as a FastAPI web application (`python app.py`) backed by an in
 
 | Variant | Reward/Turn | Click Rate | Buy Rate | Satisfaction | Retention | Slate Diversity | Seller Fairness | Item HHI | Replans | Violations |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| popular | 0.3375 | 0.2820 | 0.0903 | 0.3659 | 0.7917 | 0.7690 | 0.1979 | 0.1434 | 62.6 | 0 |
-| personalized | 0.4941 | 0.3401 | 0.1164 | 0.4822 | 0.9861 | 0.5283 | 0.5294 | 0.0613 | 54.2 | 0 |
-| fixed_diversity | 0.6391 | 0.3470 | 0.1065 | 0.4437 | 1.0000 | 0.6628 | 0.7882 | 0.0460 | 47.2 | 0 |
-| learned | 0.6550 | 0.3724 | 0.1147 | 0.4948 | 0.9722 | 0.5830 | 0.8762 | 0.0441 | 40.0 | 0 |
-| no_planning | 0.7785 | 0.4029 | 0.1225 | 0.5125 | 0.9722 | 0.5342 | 0.7901 | 0.0360 | 0.0 | 0 |
-| no_belief_updates | 0.5460 | 0.3324 | 0.0979 | 0.3974 | 0.9167 | 0.6054 | 0.9469 | 0.0578 | 53.2 | 0 |
+| popular | 0.3391 | 0.2848 | 0.0838 | 0.3646 | 0.7917 | 0.7662 | 0.1970 | 0.1460 | 65.7 | 0 |
+| personalized | 0.5722 | 0.3638 | 0.1179 | 0.4844 | 0.9861 | 0.5228 | 0.6073 | 0.0527 | 54.4 | 0 |
+| fixed_diversity | 0.7039 | 0.3575 | 0.1069 | 0.4264 | 1.0000 | 0.6657 | 0.8883 | 0.0362 | 49.8 | 0 |
+| learned | 0.7374 | 0.3732 | 0.1127 | 0.4636 | 1.0000 | 0.6434 | 0.9895 | 0.0371 | 46.2 | 0 |
+| no_planning | 0.8560 | 0.4236 | 0.1259 | 0.5247 | 0.9722 | 0.5532 | 0.9139 | 0.0299 | 0.0 | 0 |
+| no_belief_updates | 0.6668 | 0.3539 | 0.1082 | 0.3999 | 0.9722 | 0.6230 | 0.9285 | 0.0473 | 53.9 | 0 |
 
 ![Reward Comparison](../results/charts/reward_comparison.svg)
 
 ![Satisfaction Trajectory](../results/charts/satisfaction_trajectory.svg)
 
 ### Key Measured Takeaways
-- **Learned vs. Fixed Baselines:** `learned` achieves 0.6550 reward/turn vs. 0.3375 (`popular`), 0.4941 (`personalized`), and 0.6391 (`fixed_diversity`), with 0.8762 seller fairness and 0.9722 user retention. Paired reward difference vs. `fixed_diversity` is 0.0158 (approx. 95% CI [-0.0146, 0.0462]).
-- **Campaign Planning Contribution:** Paired reward difference vs. `no_planning` (0.7785) is -0.1235 (approx. 95% CI [-0.1645, -0.0825]), while planning raises seller fairness (0.8762 vs. 0.7901) and adapts to dynamic budget, interest, promo, and rejection shifts.
-- **Belief Adaptation:** Disabling Bayesian belief updates (`no_belief_updates`) lowers click rate (0.3324 vs. 0.3724), satisfaction (0.3974 vs. 0.4948), and reward/turn (0.5460).
+- **Learned vs. Fixed Baselines:** `learned` achieves 0.7374 reward/turn vs. 0.3391 (`popular`), 0.5722 (`personalized`), and 0.7039 (`fixed_diversity`), with 0.9895 seller fairness and 1.0000 user retention. Paired reward difference vs. `fixed_diversity` is 0.0335 (approx. 95% CI [-0.0029, 0.0699]).
+- **Campaign Planning Contribution:** Paired reward difference vs. `no_planning` (0.8560) is -0.1186 (approx. 95% CI [-0.1477, -0.0896]), while planning raises seller fairness (0.9895 vs. 0.9139) and adapts to dynamic budget, interest, promo, and rejection shifts.
+- **Belief Adaptation:** Disabling Bayesian belief updates (`no_belief_updates`) lowers click rate (0.3539 vs. 0.3732), satisfaction (0.3999 vs. 0.4636), and reward/turn (0.6668).
 
 ## 3. Limitations & References
 - Synthetic catalog (6 users, 5+1 merchants, 40+4 items) and simulated response rules; not validated on real user logs.
