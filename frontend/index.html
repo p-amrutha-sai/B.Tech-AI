@@ -1,47 +1,50 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="light" />
-  <title>Dynamic Recommendation Platform</title>
-  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=26" />
-  <link rel="stylesheet" href="/static/styles.css?v=26" />
+  <title>Recommendation Platform</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=34" />
+  <link rel="stylesheet" href="/static/styles.css?v=34" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand" id="brand-home" role="button" tabindex="0">
         <div class="brand-mark" aria-hidden="true">
-          <img src="/static/logo.svg?v=26" alt="" width="38" height="38" />
+          <img src="/static/logo.svg?v=34" alt="" width="34" height="34" />
         </div>
-        <div>
-          <h1>Dynamic Recommendation Platform</h1>
-          <p class="subtitle">Group 13 · Marketplace &amp; AI Recommender</p>
+        <div class="brand-copy">
+          <h1>Recommendation Platform</h1>
+          <p class="subtitle">Group 13</p>
         </div>
       </div>
 
       <nav class="tabs" aria-label="Primary Navigation">
         <button class="tab active" data-tab="chat">Store</button>
-        <button class="tab" data-tab="trace">AI Trace</button>
+        <button class="tab" data-tab="profile">Profile</button>
+        <button class="tab" data-tab="trace">Reasoning</button>
         <button class="tab" data-tab="arena">Simulation</button>
         <button class="tab" data-tab="lab">Benchmarks</button>
         <button class="tab" data-tab="settings">Settings</button>
-        <button class="tab" data-tab="guide">Guide</button>
+        <button class="tab" data-tab="guide">Architecture</button>
         <button class="tab" data-tab="team">Team</button>
       </nav>
 
       <div class="topbar-actions">
-        <span id="pill-llm" class="status-dot-pill"><span class="dot"></span><span id="pill-llm-text">Checking…</span></span>
+        <span id="pill-llm" class="status-dot-pill" title="Active AI Engine">
+          <span class="dot"></span>
+          <span id="pill-llm-text">Checking...</span>
+        </span>
         <div id="auth-topbar-guest" class="auth-topbar-group">
-          <button type="button" id="btn-topbar-signin" class="btn btn-primary btn-sm">Sign In</button>
-          <button type="button" id="btn-topbar-signup" class="btn btn-outline btn-sm">Sign Up</button>
+          <button type="button" id="btn-topbar-signin" class="btn btn-ghost btn-sm">Sign In</button>
+          <button type="button" id="btn-topbar-signup" class="btn btn-primary btn-sm">Create Account</button>
         </div>
         <div id="auth-topbar-user" class="auth-topbar-group" hidden>
-          <span id="auth-user-pill" class="badge badge-info"></span>
+          <span id="auth-user-pill" class="user-pill"></span>
           <button type="button" id="btn-topbar-signout" class="btn btn-outline btn-sm">Sign Out</button>
         </div>
-        <button id="btn-reset-session" class="btn btn-outline btn-sm">Reset</button>
+        <button id="btn-reset-session" class="btn btn-outline btn-sm" title="Reset live session">Reset</button>
       </div>
     </div>
   </header>
@@ -50,15 +53,16 @@
     <!-- PAGE 1: STOREFRONT + PRODUCT DETAILS -->
     <section id="tab-chat" class="tab-panel active">
       <div id="store-workspace" class="workspace-grid">
-        <aside id="store-sidebar" class="sidebar" aria-label="Shopper Profile and Filters">
-          <div class="card">
+        <aside id="store-sidebar" class="sidebar" aria-label="Filters">
+          <div class="card sidebar-card">
             <div class="sidebar-head">
               <span id="sidebar-heading" class="section-title" style="margin:0">Account</span>
-              <button type="button" id="btn-close-sidebar" class="btn btn-outline btn-xs" aria-label="Close shopper panel" title="Close shopper panel">✕ Close</button>
+              <button type="button" id="btn-close-sidebar" class="icon-pill-btn" aria-label="Close shopper panel" title="Collapse panel">Hide</button>
             </div>
 
             <div id="sidebar-auth-guest" class="sidebar-auth-guest">
-              <p class="muted">Sign in to get personalized recommendations, track your interest profile, customize filters, and submit reviews.</p>
+              <h3 class="guest-sidebar-title">Sign in for recommendations</h3>
+              <p class="muted">Your budget, state and interests decide which products you see and whether they can be delivered to you.</p>
               <div class="auth-sidebar-buttons">
                 <button type="button" id="btn-sidebar-signin" class="btn btn-primary full-width">Sign In</button>
                 <button type="button" id="btn-sidebar-signup" class="btn btn-secondary full-width">Create Account</button>
@@ -66,82 +70,63 @@
             </div>
 
             <div id="sidebar-user-profile" hidden>
-              <div class="account-identity">
-                <div>
-                  <div id="account-display-name" class="account-name"></div>
-                  <div id="account-username" class="muted" style="font-size:0.78rem"></div>
-                </div>
-                <button type="button" id="btn-sidebar-signout" class="btn btn-outline btn-xs">Sign Out</button>
-              </div>
-
-              <div id="user-persona-box" class="persona-summary"></div>
-
-              <div class="section-block">
-                <h3 class="section-title">Interest Profile</h3>
-                <div id="user-beliefs-bars" class="belief-bars"></div>
-              </div>
-
-              <details class="constraints-drawer">
-                <summary>Filters &amp; Overrides</summary>
-                <div class="drawer-body">
-                  <div class="field-row">
-                    <label class="field">
-                      <span class="field-label">Item Budget</span>
-                      <input id="ctrl-budget" type="number" min="0" step="1" />
-                    </label>
-                    <label class="field">
-                      <span class="field-label">Cart Total</span>
-                      <input id="ctrl-total-budget" type="number" min="0" step="1" placeholder="Optional" />
-                    </label>
-                  </div>
-                  <div class="field-row">
-                    <label class="field">
-                      <span class="field-label">State</span>
-                      <select id="ctrl-region">
-                        <option value="Delhi">Delhi</option>
-                      </select>
-                    </label>
-                    <label class="field">
-                      <span class="field-label">Interest</span>
-                      <select id="ctrl-declared"></select>
-                    </label>
-                  </div>
-                  <label class="field">
-                    <span class="field-label">Strategy</span>
-                    <select id="ctrl-strategy">
-                      <option value="">Auto (Q-Policy)</option>
-                      <option value="popular">popular</option>
-                      <option value="personalized">personalized</option>
-                      <option value="diverse">diverse</option>
-                      <option value="fair">fair</option>
-                      <option value="explore">explore</option>
-                    </select>
-                  </label>
-                  <div class="field">
-                    <span class="field-label">Allowed Categories</span>
-                    <div id="ctrl-allow-cats" class="chip-group"></div>
-                  </div>
-                  <button id="btn-apply-user" class="btn btn-secondary full-width">Apply</button>
-                </div>
-              </details>
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Item Budget</span>
+            <input id="ctrl-budget" type="number" min="0" step="1" />
+          </label>
+          <label class="field">
+            <span class="field-label">Cart Total</span>
+            <input id="ctrl-total-budget" type="number" min="0" step="1" placeholder="Optional" />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">State</span>
+            <select id="ctrl-region">
+              <option value="Delhi">Delhi</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Interest</span>
+            <select id="ctrl-declared"></select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">Strategy</span>
+          <select id="ctrl-strategy">
+            <option value="">Auto (Double Q-Policy)</option>
+            <option value="popular">popular</option>
+            <option value="personalized">personalized</option>
+            <option value="diverse">diverse</option>
+            <option value="fair">fair</option>
+            <option value="explore">explore</option>
+          </select>
+        </label>
+        <div class="field">
+          <span class="field-label">Allowed Categories</span>
+          <div id="ctrl-allow-cats" class="chip-group"></div>
+        </div>
+        <button id="btn-apply-user" class="btn btn-primary full-width">Apply filters</button>
             </div>
           </div>
         </aside>
 
         <section class="main-col">
           <div id="sidebar-reopen-bar" class="sidebar-reopen-bar" hidden>
-            <button type="button" id="btn-open-sidebar" class="btn btn-outline btn-sm" aria-label="Open shopper panel">☰ Open Shopper Panel</button>
+            <button type="button" id="btn-open-sidebar" class="btn btn-outline btn-sm" aria-label="Open shopper panel">Show filters</button>
             <span id="reopen-shopper-summary" class="muted"></span>
           </div>
 
           <!-- Storefront List View -->
           <div id="store-list-view">
-            <div class="card search-card">
-              <form id="chat-form" class="chat-input-row">
-                <input id="chat-input" type="text" placeholder="Ask for recommendations or search (e.g. tech or books under 30)" required />
-                <button type="submit" class="btn btn-primary">Ask AI</button>
+            <div class="search-panel">
+              <form id="chat-form" class="command-bar">
+                <input id="chat-input" type="text" placeholder="Tell us what you need, e.g. tech or books under 30" required />
+                <button type="submit" class="btn btn-primary command-submit">Search</button>
               </form>
               <div class="quick-prompts">
+                <span class="quick-label">Quick searches:</span>
                 <button type="button" class="chip-btn" data-prompt="Recommend tech or books under 30">Tech or books &le; 30</button>
                 <button type="button" class="chip-btn" data-prompt="Show me diverse options across categories">More variety</button>
                 <button type="button" class="chip-btn" data-prompt="Too expensive, find options under 18">Under 18</button>
@@ -153,8 +138,10 @@
 
             <div class="shelf-section">
               <div class="shelf-header">
-                <h2>Picked For You</h2>
-                <span id="rec-shelf-subtitle" class="muted">Tailored to your profile</span>
+                <div class="shelf-title-group">
+                  <h2>Recommended for you</h2>
+                </div>
+                <span id="rec-shelf-subtitle" class="shelf-pill">Tailored for you</span>
               </div>
               <div id="slate-cards" class="slate-grid"></div>
             </div>
@@ -162,11 +149,14 @@
             <div class="catalog-section">
               <div class="store-toolbar">
                 <div>
-                  <h2>Browse All Products</h2>
+                  <h2>All products</h2>
                   <p id="store-catalog-count" class="muted">40 products available to browse</p>
                 </div>
                 <div class="store-controls">
-                  <input id="store-search-input" type="search" class="store-search" placeholder="Filter by name or store…" />
+                  <div class="search-input-wrap">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input id="store-search-input" type="search" class="store-search" placeholder="Search products or sellers" />
+                  </div>
                   <select id="store-sort">
                     <option value="featured">Featured</option>
                     <option value="price-asc">Price: Low to High</option>
@@ -184,8 +174,8 @@
           <div id="product-detail-view" style="display:none">
             <div class="detail-nav">
               <div class="detail-nav-left">
-                <button type="button" id="btn-back-to-store" class="btn btn-outline btn-sm">← Back to Store</button>
-                <span id="detail-breadcrumb" class="muted"></span>
+                <button type="button" id="btn-back-to-store" class="btn btn-outline btn-sm">Back to store</button>
+                <span id="detail-breadcrumb" class="detail-crumb"></span>
               </div>
               <span id="detail-shopper-pill" class="badge badge-neutral"></span>
             </div>
@@ -195,18 +185,81 @@
       </div>
     </section>
 
+    <!-- PROFILE -->
+    <section id="tab-profile" class="tab-panel">
+      <div id="profile-guest" class="card">
+        <h2>My profile</h2>
+        <p class="muted" style="margin:6px 0 14px">Sign in to see your login details, interests and delivery state.</p>
+        <div class="btn-group">
+          <button type="button" id="btn-profile-signin" class="btn btn-primary">Sign In</button>
+          <button type="button" id="btn-profile-signup" class="btn btn-secondary">Create Account</button>
+        </div>
+      </div>
+
+      <div id="profile-user" class="profile-wrap" hidden>
+        <div class="card profile-card">
+          <div class="profile-top">
+            <div id="account-avatar" class="account-avatar">A</div>
+            <div>
+              <div id="account-display-name" class="account-name"></div>
+              <div id="account-username" class="account-handle"></div>
+            </div>
+          </div>
+
+          <section class="profile-section">
+            <h2>Login details</h2>
+            <div class="profile-row"><span>Username</span><strong id="cred-username"></strong></div>
+            <div class="profile-row"><span>Account ID</span><strong id="cred-id"></strong></div>
+            <div class="profile-row">
+              <span>Password</span><strong>********</strong>
+              <button type="button" id="btn-toggle-password" class="btn btn-outline btn-xs">Change</button>
+            </div>
+            <form id="password-form" class="form-stack password-form" hidden>
+              <label class="field">
+                <span class="field-label">Current password</span>
+                <input id="pw-current" type="password" autocomplete="current-password" required />
+              </label>
+              <label class="field">
+                <span class="field-label">New password (6 characters or more)</span>
+                <input id="pw-new" type="password" autocomplete="new-password" minlength="6" required />
+              </label>
+              <label class="field">
+                <span class="field-label">Confirm new password</span>
+                <input id="pw-confirm" type="password" autocomplete="new-password" minlength="6" required />
+              </label>
+              <div id="pw-message" class="auth-error" hidden></div>
+              <div class="btn-group">
+                <button type="submit" id="btn-change-password" class="btn btn-primary btn-sm">Update password</button>
+                <button type="button" id="btn-cancel-password" class="btn btn-outline btn-sm">Cancel</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="profile-section">
+            <h2>Your details</h2>
+            <div id="user-persona-box" class="persona-summary"></div>
+          </section>
+
+          <section class="profile-section">
+            <h2>Your interests</h2>
+            <div id="user-beliefs-bars" class="belief-bars"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <!-- PAGE 2: DEDICATED AI TRACE -->
     <section id="tab-trace" class="tab-panel">
       <div class="card">
         <div class="card-top">
           <div>
             <h2>Decision Pipeline Trace</h2>
-            <p class="muted">Graph paths, constraint checks, campaign steps, Bayesian estimates, policy state, and agent logs for the latest request.</p>
+            <p class="muted">Graph paths, constraint checks, campaign steps, Bayesian estimates, policy state, and multi-agent logs for the latest request.</p>
           </div>
           <span id="trace-status-badge" class="badge badge-neutral">Waiting for query</span>
         </div>
         <div id="inspector-content" class="inspector-empty">
-          <p class="muted">Run a search or browse in the <strong>Store</strong> tab to view the underlying reasoning trace here.</p>
+          <p class="muted">Run a search or browse in the <strong>Storefront</strong> tab to view the underlying reasoning trace here.</p>
         </div>
       </div>
     </section>
@@ -226,7 +279,7 @@
           <label class="field">
             <span class="field-label">Policy</span>
             <select id="arena-approach">
-              <option value="learned">Learned Q-Policy</option>
+              <option value="learned">Learned Double Q-Policy</option>
               <option value="popular">Popular</option>
               <option value="personalized">Personalized</option>
               <option value="diverse">Fixed Diversity</option>
@@ -238,8 +291,8 @@
         </div>
         <div class="toolbar-buttons">
           <button id="btn-arena-reset" class="btn btn-outline">Reset</button>
-          <button id="btn-arena-step" class="btn btn-secondary">Step</button>
-          <button id="btn-arena-run" class="btn btn-primary">Run All</button>
+          <button id="btn-arena-step" class="btn btn-secondary">Step Round</button>
+          <button id="btn-arena-run" class="btn btn-primary">Run Simulation</button>
         </div>
       </div>
 
@@ -247,18 +300,28 @@
 
       <div class="grid-2col">
         <div class="card">
-          <div class="card-top"><h2>Trajectory Over Rounds</h2></div>
+          <div class="card-top">
+            <div>
+              <h2>Trajectory Over Rounds</h2>
+            </div>
+          </div>
           <div id="arena-line-chart" class="chart-box"></div>
         </div>
         <div class="card">
-          <div class="card-top"><h2>Merchant Exposure</h2></div>
+          <div class="card-top">
+            <div>
+              <h2>Seller Exposure Share</h2>
+            </div>
+          </div>
           <div id="arena-merchant-chart" class="chart-box"></div>
         </div>
       </div>
 
       <div class="card" style="margin-top: 24px">
         <div class="card-top">
-          <h2>Round Activity</h2>
+          <div>
+            <h2>Round Activity</h2>
+          </div>
           <span id="arena-round-badge" class="badge badge-info">Round 0</span>
         </div>
         <div id="arena-log" class="agent-log">
@@ -286,10 +349,12 @@
 
       <div class="card">
         <div class="card-top">
-          <h2>Inventory &amp; Merchant Trust</h2>
+          <div>
+            <h2>Inventory &amp; Seller Trust</h2>
+          </div>
           <div class="catalog-filters">
             <select id="cat-filter-category"><option value="">All Categories</option></select>
-            <select id="cat-filter-merchant"><option value="">All Merchants</option></select>
+            <select id="cat-filter-merchant"><option value="">All Sellers</option></select>
           </div>
         </div>
         <div id="catalog-table-wrap" class="table-wrap"></div>
@@ -301,8 +366,10 @@
       <div class="grid-2col" style="margin-top:0">
         <div class="card">
           <div class="card-top">
-            <h2>LLM Provider</h2>
-            <span id="settings-llm-pill" class="badge badge-neutral">—</span>
+            <div>
+              <h2>LLM Provider</h2>
+            </div>
+            <span id="settings-llm-pill" class="badge badge-neutral">none</span>
           </div>
           <form id="llm-config-form" class="form-stack">
             <label class="field">
@@ -350,7 +417,7 @@
               </label>
             </div>
             <div class="btn-group" style="margin-top:8px">
-              <button type="submit" class="btn btn-primary">Save</button>
+              <button type="submit" class="btn btn-primary">Save Configuration</button>
               <button type="button" id="btn-test-llm" class="btn btn-outline">Test Connection</button>
             </div>
             <div id="llm-test-result" class="muted" style="margin-top:8px"></div>
@@ -359,7 +426,9 @@
 
         <div class="card">
           <div class="card-top">
-            <h2>Fairness Audit</h2>
+            <div>
+              <h2>Seller Fairness &amp; Coverage Audit</h2>
+            </div>
             <span id="audit-badge" class="badge badge-success">Balanced</span>
           </div>
           <div id="fairness-audit-panel"></div>
@@ -371,34 +440,34 @@
     <section id="tab-guide" class="tab-panel">
       <div class="guide-layout">
         <div class="card">
-          <h2>How to Use the Platform</h2>
+          <h2>How to use the platform</h2>
           <div class="guide-steps">
             <div class="guide-step">
-              <span class="step-num">1</span>
+              <span class="step-num">01</span>
               <div>
-                <strong>Store &amp; Product Details</strong>
-                <p class="muted">Browse all catalog items or ask the AI recommender in plain English. Click any product card to open its full Product Details page with seller reliability, delivery eligibility, reviews, and related picks.</p>
+                <strong>Storefront &amp; Product Details</strong>
+                <p class="muted">Browse all 40 curated products or ask the AI Concierge in plain English. Click any product card to open its full Product Details page with seller trust, Indian state delivery status, customer reviews, and similar picks.</p>
               </div>
             </div>
             <div class="guide-step">
-              <span class="step-num">2</span>
+              <span class="step-num">02</span>
               <div>
-                <strong>Simulation</strong>
-                <p class="muted">Run 24-round dynamic scenarios with price changes (round 4), verified negative reviews (6), budget drops (8), new merchant entry (10), interest shifts (12), stock outage (16) and restock (20), plus proactive merchant promotions.</p>
+                <strong>Multi-Round Simulation</strong>
+                <p class="muted">Run 24-round dynamic scenarios featuring price shifts (round 4), verified negative reviews (6), budget drops (8), newcomer seller entry (10), interest shifts (12), stock outage (16) and restock (20), plus autonomous seller promos.</p>
               </div>
             </div>
             <div class="guide-step">
-              <span class="step-num">3</span>
+              <span class="step-num">03</span>
               <div>
-                <strong>Benchmarks &amp; AI Trace</strong>
-                <p class="muted">Inspect live inventory, merchant reliability vs. claimed quality, 12-seed policy benchmarks, and the full reasoning trace on the AI Trace tab.</p>
+                <strong>Benchmarks &amp; Reasoning</strong>
+                <p class="muted">Inspect live inventory, seller reliability vs. claimed quality, 12-seed policy benchmarks, and the full glassbox reasoning trace on the Reasoning tab.</p>
               </div>
             </div>
             <div class="guide-step">
-              <span class="step-num">4</span>
+              <span class="step-num">04</span>
               <div>
-                <strong>Settings &amp; Fairness</strong>
-                <p class="muted">Connect a live Gemini, OpenAI-compatible, or Ollama model for natural-language generation, or run completely credential-free using built-in structured agents while monitoring seller fairness and user coverage.</p>
+                <strong>Hybrid LLM &amp; Fairness Governance</strong>
+                <p class="muted">Connect Google Gemini, OpenAI-compatible endpoints, or local Ollama for live generation, or run zero-credential with built-in structured agents while auditing Seller Fairness and state-level feasibility.</p>
               </div>
             </div>
           </div>
@@ -409,28 +478,28 @@
           <div class="module-cards">
             <div class="module-mini">
               <span class="badge badge-info">Search &amp; CSP</span>
-              <h3>Graph Search &amp; Soft CSP</h3>
-              <p class="muted">Cached typed BFS retrieves candidate paths; branch-and-bound backtracking solves up to 3-item slates under hard budget, stock, state delivery, allow-list, and repetition constraints.</p>
+              <h3>Sign-Aware Graph Search &amp; Soft CSP</h3>
+              <p class="muted">Cached typed BFS retrieves positive candidate paths; branch-and-bound backtracking solves up to 3-item slates under hard budget, stock, state delivery, allow-list, and repetition constraints.</p>
             </div>
             <div class="module-mini">
               <span class="badge badge-info">Planning</span>
-              <h3>A* Campaign Planning</h3>
+              <h3>Preference-Aware A* Campaign Planning</h3>
               <p class="muted">Memoized A* plans multi-step campaigns over 7 Boolean facts and replans dynamically on rejections, negative reviews, budget changes, fatigue, or new interests.</p>
             </div>
             <div class="module-mini">
               <span class="badge badge-info">Uncertainty</span>
-              <h3>Reasoning under Uncertainty</h3>
-              <p class="muted">Discounted Beta beliefs model preferences, purchase propensity, merchant fulfillment reliability, reviewer credibility, and corroborated claim quality.</p>
+              <h3>Hierarchical Bayesian Beliefs</h3>
+              <p class="muted">Discounted Beta beliefs with item-level residuals model preferences, calibrated purchase probabilities, seller fulfillment reliability, reviewer credibility, and corroborated claim quality.</p>
             </div>
             <div class="module-mini">
               <span class="badge badge-info">Reinforcement Learning</span>
-              <h3>Sequential Q-Learning</h3>
-              <p class="muted">Tabular Q-learning selects ranking strategies (<code>popular</code>, <code>personalized</code>, <code>diverse</code>, <code>fair</code>, <code>explore</code>) from evolving observed state bins.</p>
+              <h3>Double Q-Learning with UCB</h3>
+              <p class="muted">Tabular Double Q-learning selects ranking strategies (<code>popular</code>, <code>personalized</code>, <code>diverse</code>, <code>fair</code>, <code>explore</code>) from symmetric state encodings and empirical cold-state priors.</p>
             </div>
             <div class="module-mini">
               <span class="badge badge-info">Generative AI</span>
-              <h3>Multi-Agent Generative AI</h3>
-              <p class="muted">Coordinated Recommender, User Persona, Merchant, and Fairness agents translate natural language into constraints and produce explanations strictly grounded in search, planning, uncertainty, and policy outputs.</p>
+              <h3>Grounded Multi-Agent Coordination</h3>
+              <p class="muted">Coordinated Recommender, User Persona, Merchant, and Fairness agents translate natural language into hard/soft constraints and generate strictly grounded explanations.</p>
             </div>
           </div>
         </div>
@@ -442,8 +511,8 @@
       <div class="card">
         <div class="card-top">
           <div>
-            <h2>Group 13 — Members &amp; Contributions</h2>
-            <p class="muted">Component ownership and deliverables across the ten-member team.</p>
+            <h2>Group 13: members and contributions</h2>
+            <p class="muted">Equal component ownership and deliverables across the ten-member engineering team.</p>
           </div>
           <span id="team-count-badge" class="badge badge-info">10 Members</span>
         </div>
@@ -459,9 +528,9 @@
       <div class="auth-modal-head">
         <div>
           <h2 id="auth-modal-title">Sign In</h2>
-          <p class="muted" style="font-size:0.82rem">Authenticate to personalize recommendations and shop.</p>
+          <p class="muted" style="font-size:0.83rem">Sign in or create an account to personalize your storefront.</p>
         </div>
-        <button type="button" id="btn-close-auth-modal" class="btn btn-outline btn-xs" aria-label="Close modal">✕</button>
+        <button type="button" id="btn-close-auth-modal" class="icon-btn" aria-label="Close">Close</button>
       </div>
 
       <div class="auth-tabs" role="tablist">
@@ -484,7 +553,7 @@
         <button type="submit" id="btn-submit-login" class="btn btn-primary full-width">Sign In</button>
 
         <div class="demo-accounts-box">
-          <div class="field-label" style="margin-bottom:6px">Seeded Demo Accounts (password: <code>demo123</code>)</div>
+          <div class="field-label" style="margin-bottom:8px">Instant Demo Profiles (password: <code>demo123</code>)</div>
           <div id="auth-demo-chips" class="quick-prompts" style="margin-top:0"></div>
         </div>
       </form>
@@ -506,13 +575,13 @@
         </label>
         <div class="field-row">
           <label class="field">
-            <span class="field-label">Budget</span>
+            <span class="field-label">Item Budget</span>
             <input id="reg-budget" type="number" min="0" step="1" value="40" required />
           </label>
           <label class="field">
             <span class="field-label">State</span>
             <select id="reg-region" required>
-              <option value="" disabled selected>Select your state…</option>
+              <option value="" disabled selected>Select your state</option>
             </select>
           </label>
         </div>
@@ -530,6 +599,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=26"></script>
+  <script src="/static/app.js?v=34"></script>
 </body>
 </html>
